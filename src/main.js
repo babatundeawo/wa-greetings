@@ -4,6 +4,7 @@
  * Data lives in Firestore behind sign-in:
  *   contactBook/part-NNN   the contact list, split into parts of PART_SIZE
  *   rotation/state         { sentPhones: [...] }  primary numbers already greeted
+ *                          { businessPhones: [...] }  contacts messaged from WhatsApp Business
  *
  * All text from contacts is written with textContent, never innerHTML.
  */
@@ -13,7 +14,8 @@ import {
   serverTimestamp, setDoc, writeBatch,
 } from 'firebase/firestore';
 import { auth, db, projectId } from './firebase.js';
-import { greetingFor, themeNameFor, waLink } from './messages.js';
+import { greetingFor, themeNameFor, timeOfDay } from './messages.js';
+import { APPS, canChooseApp, waLink } from './whatsapp.js';
 import { diffContacts, readContactsFile } from './importer.js';
 import { registerServiceWorker, setupInstall } from './pwa.js';
 
@@ -34,6 +36,7 @@ purgeLegacyDeviceCache();
 // ----------------------------------------------------------------- State
 let contacts = [];
 let sentSet = new Set();
+let businessSet = new Set(); // primary numbers messaged from WhatsApp Business
 let labelCounts = [];
 let loadError = null;
 let loaded = false;
@@ -44,6 +47,7 @@ let viewMode = 'pending'; // 'pending' | 'sent' | 'all'
 let visibleCount = DEFAULT_VISIBLE;
 let firstRender = true;
 let renderedDay = '';
+let renderedTime = '';
 let pendingImport = null;
 let startAction = null;
 
@@ -128,12 +132,21 @@ function describeError(err) {
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
 // ------------------------------------------------------------------ Data
-async function loadSent() {
+async function loadState() {
   const snap = await getDoc(STATE_REF);
   const data = snap.exists() ? snap.data() : {};
   const sent = new Set(data.sentPhones || []);
   (data.ignoredPhones || []).forEach((p) => sent.add(p)); // older "ignored" status counts as sent
-  return sent;
+  return { sent, business: new Set(data.businessPhones || []) };
+}
+
+// The database rules require sentPhones to be a list, so this write also touches it.
+// Removing a value that is never there leaves the list as it is (or creates it empty).
+async function writeApp(phone, app) {
+  await setDoc(STATE_REF, {
+    sentPhones: arrayRemove('-'),
+    businessPhones: app === 'business' ? arrayUnion(phone) : arrayRemove(phone),
+  }, { merge: true });
 }
 
 async function loadContacts() {
@@ -174,7 +187,10 @@ async function loadAll() {
   loaded = false;
   renderList();
   try {
-    [contacts, sentSet] = await Promise.all([loadContacts(), loadSent()]);
+    const [list, state] = await Promise.all([loadContacts(), loadState()]);
+    contacts = list;
+    sentSet = state.sent;
+    businessSet = state.business;
     buildLabelCounts();
     loaded = true;
   } catch (err) {
@@ -245,6 +261,7 @@ function renderAll() {
 function renderToday() {
   const now = new Date();
   renderedDay = dayKey(now);
+  renderedTime = timeOfDay(now);
   renderSky(now);
   el.todayDay.textContent = now.toLocaleDateString(undefined, { weekday: 'long' });
   el.todayTheme.replaceChildren(
@@ -314,7 +331,7 @@ function renderLabelFilters() {
         }, h('span', { text: label }), h('span', { 'aria-hidden': 'true', text: '✕' }))))) 
     : null;
 
-  el.labelFilters.replaceChildren(opener, active);
+  el.labelFilters.replaceChildren(...[opener, active].filter(Boolean));
 }
 
 function openGroups() {
@@ -436,10 +453,19 @@ function renderCard(contact, now, index) {
   textarea.value = message;
   const bubble = h('div', { class: 'bubble', id: bubbleId, hidden: true }, textarea);
 
-  const send = h('a', {
-    class: 'btn btn--send', target: '_blank', rel: 'noopener noreferrer',
-    href: waLink(contact.phone, message),
-  }, icon('send'), 'Send on WhatsApp');
+  let app = businessSet.has(contact.phone) ? 'business' : 'regular';
+  // Intent links (Android) open the app directly, so they must not open a new tab.
+  const target = canChooseApp() ? undefined : '_blank';
+
+  const sendLabel = h('span');
+  const send = h('a', { class: 'btn btn--send', target, rel: 'noopener noreferrer' }, icon('send'), sendLabel);
+
+  const appButtons = Object.entries(APPS).map(([key, { label }]) => h('button', {
+    type: 'button', 'data-app': key, text: label, onclick: () => chooseApp(key),
+  }));
+  const appToggle = h('div', {
+    class: 'segmented segmented--app', role: 'group', 'aria-label': `Send to ${contact.name} from`,
+  }, appButtons);
 
   const preview = h('button', {
     type: 'button', class: 'icon-btn icon-btn--outline', 'aria-expanded': 'false', 'aria-controls': bubbleId,
@@ -459,13 +485,39 @@ function renderCard(contact, now, index) {
 
   const altNumbers = (contact.phones || []).filter((p) => p !== contact.phone);
   const altLinks = altNumbers.map((p) => h('a', {
-    target: '_blank', rel: 'noopener noreferrer', href: waLink(p, message), 'data-phone': p, text: `+${p}`,
+    target, rel: 'noopener noreferrer', 'data-phone': p, text: `+${p}`,
   }));
 
   const syncLinks = () => {
-    send.href = waLink(contact.phone, textarea.value);
-    altLinks.forEach((a) => { a.href = waLink(a.dataset.phone, textarea.value); });
+    send.href = waLink(contact.phone, textarea.value, app);
+    altLinks.forEach((a) => { a.href = waLink(a.dataset.phone, textarea.value, app); });
   };
+
+  const syncApp = () => {
+    sendLabel.textContent = app === 'business' ? 'Send on WA Business' : 'Send on WhatsApp';
+    appButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.app === app)));
+    syncLinks();
+  };
+
+  const setApp = (next) => {
+    app = next;
+    if (next === 'business') businessSet.add(contact.phone); else businessSet.delete(contact.phone);
+    syncApp();
+  };
+
+  // The choice is remembered for this contact straight away.
+  async function chooseApp(next) {
+    if (next === app) return;
+    const previous = app;
+    setApp(next);
+    try {
+      await writeApp(contact.phone, next);
+    } catch (err) {
+      if (app === next) setApp(previous);
+      toast('Could not save that choice. Check your connection and try again.', 'error', 5000);
+    }
+  }
+  syncApp();
   textarea.addEventListener('input', () => {
     edits.set(contact.phone, textarea.value);
     syncLinks();
@@ -512,6 +564,7 @@ function renderCard(contact, now, index) {
         h('p', { class: 'card__phone', text: `+${contact.phone}` }),
         labels),
       h('label', { class: 'switch' }, toggle, h('span', { class: 'switch__track' }), h('span', { class: 'switch__text', text: 'Sent' }))),
+    appToggle,
     h('div', { class: 'card__actions' }, send, preview, copy),
     bubble,
     altNumbers.length
@@ -752,7 +805,7 @@ const install = setupInstall({
 
 function showSignedOut() {
   // Drop everything held in memory and in the page so nothing lingers after sign-out.
-  contacts = []; sentSet = new Set(); labelCounts = []; loaded = false; loadError = null;
+  contacts = []; sentSet = new Set(); businessSet = new Set(); labelCounts = []; loaded = false; loadError = null;
   dirty.clear(); edits.clear(); selectedLabels.clear(); pendingImport = null;
   el.list.replaceChildren();
   el.labelFilters.replaceChildren();
@@ -826,13 +879,18 @@ addEventListener('online', syncOnline);
 addEventListener('offline', syncOnline);
 syncOnline();
 
-// A new day means new messages, and the sky moves on: refresh when the app returns to the foreground.
+// A new day or time of day means new messages: refresh when the app returns to the foreground.
+// Messages the owner edited are kept until the day changes.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || el.app.hidden) return;
-  if (renderedDay !== dayKey(new Date())) { edits.clear(); renderAll(); } else renderSky(new Date());
+  const now = new Date();
+  if (renderedDay !== dayKey(now)) { edits.clear(); renderAll(); }
+  else if (renderedTime !== timeOfDay(now)) renderAll();
+  else renderSky(now);
 });
 setInterval(() => { if (!el.app.hidden && document.visibilityState === 'visible') renderSky(new Date()); }, 300000);
 
+$('appNote').hidden = canChooseApp();
 syncThemeUi();
 onAuthStateChanged(auth, (user) => (user ? showSignedIn() : showSignedOut()));
 

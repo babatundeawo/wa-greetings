@@ -334,3 +334,7 @@
 @media (prefers-reduced-motion: reduce) {
   .sky__body, .install, .to-top, .dialog.dialog--sheet[open] { animation: none; }
 }
+
+/* WhatsApp or WhatsApp Business, chosen per contact */
+.segmented--app { grid-template-columns: repeat(2, 1fr); }
+.app-note { color: var(--text-muted); font-size: var(--step--1); }
