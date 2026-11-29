@@ -1,27 +1,26 @@
 /**
  * Greeting engine.
  *
- * Every message is a short, prayerful note written from a Nigerian point of
- * view. It is assembled from independently chosen pieces:
+ * Every message is a prayerful note written from a Nigerian point of view, in
+ * four paragraphs:
  *
- *   1. an opener that greets for the time of day and the day itself
- *   2. optional extras: a friendly check-in and a line about the season
- *   3. a reflection that fits the day's theme
- *   4. a prayer for the day, and a prayer for the time of day
- *   5. an "Amen", a short well-wish for the time of day and closing emoji
+ *   1. salutation: a greeting and a kind word about how the person is
+ *   2. the day: something about this day of the week and time of day, with
+ *      thanks to God for the gift of it
+ *   3. a prayer, always ending in Jesus' name
+ *   4. a reminder of God's love, hope that all will be well, and a goodbye
  *
- * Each message also picks one of five "shapes" (full, short, lead, double,
- * brief), so some are long and some are quick. On top of the hand-written
- * prayers, a prayer builder joins invocations, requests and endings, which
- * adds thousands more prayers. Together this gives many millions of different
- * messages.
+ * Each paragraph is itself built from several independently chosen sentences,
+ * so the number of possible messages for any one day and time runs into the
+ * trillions. Two contacts getting the same message is therefore extremely
+ * unlikely, even with a very large contact list.
  *
  * The wording speaks as "we" and "us", so it reads naturally for anyone,
  * whether they are older, younger, family or someone you barely know. There
- * are no Bible verses and the recipient's name is never used.
+ * are no Bible quotations and the recipient's name is never used.
  *
- * Picks are deterministic per contact and date, so reloading the page shows
- * the same message, while different people and different days vary.
+ * Picks are deterministic per contact, date and time of day, so reloading the
+ * page shows the same message, while different people, days and times vary.
  *
  * To add your own wording, copy any line inside a list, change the words
  * between the quote marks and keep the comma at the end. Special words:
@@ -30,16 +29,16 @@
  *   {month} the month name
  */
 
-// ---------------------------------------------------------------- Openers
+// ---------------------------------------------------- 1. Salutation
 const OPENERS = [
   "Good {tod}! {wish}.",
   "{wish}, and good {tod} to you!",
   "Good {tod} to you and your household. {wish}!",
   "Good {tod}, dear one. {wish}!",
   "A very good {tod} to you. {wish}!",
-  "Good {tod}! Trust you are keeping well. {wish}!",
+  "Good {tod} to you. {wish}, with all my heart!",
   "{wish}! Good {tod} to you and your loved ones.",
-  "Good {tod}! Hope you are doing great. {wish}.",
+  "Good {tod}! {wish} to you.",
   "{wish}! Wishing you a wonderful {tod}.",
   "Good {tod}, and {wish} to you and yours!",
   "Warm greetings this {tod}. {wish}!",
@@ -48,22 +47,22 @@ const OPENERS = [
   "Greetings this {tod}! {wish}, and God bless you.",
   "A lovely {tod} to you. {wish}!",
   "Good {tod}! Sending you my warmest wishes. {wish}!",
-  "{wish}! How is the {tod} treating you?",
-  "Good {tod} to you and the family. {wish}!",
+  "{wish}! Sending good wishes your way this {tod}.",
+  "Good {tod} to you and the family. {wish} to you all!",
   "Hello, and a good {tod} to you! {wish}.",
   "{wish} and good {tod}! Thinking of you today.",
-  "Good {tod}, and {wish}! Hope all is well with you.",
+  "Good {tod}, and {wish} from me to you!",
   "A peaceful {tod} to you. {wish}!",
   "Good {tod}! {wish}, and may it be a good one.",
   "{wish}! Good {tod}, and God bless your home.",
   "Good {tod}, beloved. {wish}!",
-  "Good {tod} and {wish}! Trust you and yours are well.",
+  "Good {tod} and {wish} to everyone under your roof!",
   "Compliments of the day! {wish}, and good {tod}.",
-  "Good {tod}! Just checking in with a warm {wish}.",
+  "Good {tod}! Just stopping by to say {wish}.",
   "{wish}! May this {tod} treat you kindly.",
   "A joyful {tod} to you. {wish}!",
-  "Good {tod}! You came to mind, so here is a {wish} from me.",
-  "Good {tod}, and {wish}! Hope you are well and in good spirits.",
+  "Good {tod}! You came to mind, so I had to say {wish}.",
+  "Good {tod}, and {wish}! It is good to reach you.",
 ];
 
 // An optional emoji before the opener. Empty entries mean "none".
@@ -73,7 +72,7 @@ const OPENER_ICONS = {
   evening: ["", "", "🌙", "🌆", "🌇", "✨"],
 };
 
-// A friendly check-in, used in some shapes.
+// A kind word about how the person is.
 const CHECKINS = {
   morning: [
     "Trust you slept well.",
@@ -82,6 +81,18 @@ const CHECKINS = {
     "I hope your morning is off to a gentle start.",
     "Hope you are ready for the day ahead.",
     "Trust you woke up in good health.",
+    "I trust the night was peaceful for you and yours.",
+    "Hope you rose with a light heart.",
+    "I hope you and everyone at home woke up well.",
+    "Trust the new day has met you in good spirits.",
+    "Hope your body feels rested and your mind feels calm.",
+    "I pray you are doing well this morning.",
+    "Hope all is well with you and your loved ones.",
+    "I trust you are keeping strong and well.",
+    "Hope you slept soundly and woke with a smile.",
+    "I just wanted to know that you are doing fine.",
+    "Trust everyone around you is in good health.",
+    "Hope today finds you well in every way.",
   ],
   afternoon: [
     "Hope your day is going well so far.",
@@ -90,6 +101,18 @@ const CHECKINS = {
     "I hope the afternoon is treating you gently.",
     "Hope you have eaten and are taking care of yourself.",
     "Trust all is well with you this afternoon.",
+    "I hope you and yours are doing fine.",
+    "Hope the day has brought you something to smile about.",
+    "I trust you are keeping strong in the middle of it all.",
+    "Hope you are not working yourself too hard today.",
+    "I pray you are doing well wherever this finds you.",
+    "Trust everyone at home is in good health.",
+    "Hope things are moving smoothly for you today.",
+    "I trust your spirit is still high and your body still strong.",
+    "Hope you are enjoying some peace today.",
+    "I just wanted to know how you are getting on.",
+    "Hope all is calm on your side.",
+    "I trust you are keeping well.",
   ],
   evening: [
     "Hope the day treated you kindly.",
@@ -98,6 +121,18 @@ const CHECKINS = {
     "I hope you are winding down and getting some rest.",
     "Trust you have had something good to eat.",
     "Hope the evening finds you well and at peace.",
+    "I trust you and yours are doing fine.",
+    "Hope the day ended well for you.",
+    "I hope you can now put your feet up a little.",
+    "Trust everyone at home is safe and well.",
+    "Hope you are not too tired after the day.",
+    "I pray you are doing well this evening.",
+    "I trust today gave you at least one reason to smile.",
+    "Hope your evening is calm and comfortable.",
+    "I just wanted to know that you are all right.",
+    "Hope all is well with you and your household.",
+    "I trust you are keeping strong and cheerful.",
+    "Hope you are finding some quiet time tonight.",
   ],
 };
 
@@ -112,7 +147,7 @@ const SEASON_LINES = {
   hot: [
     "The heat is intense these days, so drink plenty of water and rest when you can.",
     "It is really hot out there. Please stay hydrated and take it easy.",
-    "May the Lord cool every heat around us, outside and within.",
+    "With this heat, wear something light and find some shade when you can.",
   ],
   rain: [
     "With the rains around, may we stay safe, dry and well.",
@@ -123,44 +158,372 @@ const SEASON_LINES = {
 };
 const SEASON_BY_MONTH = ['dry', 'dry', 'hot', 'rain', 'rain', 'rain', 'rain', 'rain', 'rain', 'rain', 'dry', 'dry'];
 
-// A short lead-in to a prayer. Empty entries mean "none".
-const BRIDGES = [
-  "", "", "", "",
+// ------------------------------------------------------- 2. The day
+// Where we are in the week (0 = Sunday).
+const DAY_LEADS = {
+  0: [
+    "It is Sunday again, the doorway into a brand new week.",
+    "Another week is beginning, and we have been counted among the living to see it.",
+    "Sunday has come round once more, calm and full of promise.",
+    "A fresh week opens before us today, with seven new days we have never lived before.",
+    "Here we are at the start of another week, still standing by mercy.",
+    "This Sunday is a good place to pause between the week that was and the week to come.",
+    "The old week is behind us and a new one has been placed in our hands.",
+    "Today the week starts afresh, and so can we.",
+    "What a privilege it is to see the first day of another week.",
+    "Sunday reminds us that every week begins with grace before it begins with work.",
+  ],
+  1: [
+    "Monday is here, and the working week has properly begun.",
+    "A new work week has rolled in, with all its plans and possibilities.",
+    "It is the start of the week's race, and we are still in it.",
+    "Here we are on another Monday, with fresh chances ahead of us.",
+    "The weekend has passed and Monday has opened the door to new opportunities.",
+    "This Monday gives us a clean start for whatever we hope to achieve this week.",
+    "Another Monday has found us alive and able to try again.",
+    "The week is young, and much good can still be written into it.",
+    "Monday has arrived once more, asking us to rise and begin.",
+    "We have stepped into a new week of work, errands and expectations.",
+  ],
+  2: [
+    "It is Tuesday, and the week is gathering pace.",
+    "Here we are on the second working day, settled into the rhythm of the week.",
+    "Tuesday has come, quiet but full of things worth doing well.",
+    "The week has moved a step further, and so have we.",
+    "Another Tuesday is here, a good day to build on what we started.",
+    "We have crossed Monday safely and arrived at Tuesday.",
+    "This Tuesday is one more chance to make steady progress.",
+    "The week is in full swing now, and grace is still keeping up with us.",
+    "Tuesday finds us in the thick of our responsibilities, yet not alone.",
+    "One day of the working week is behind us and another has been given.",
+  ],
+  3: [
+    "It is midweek already, and how quickly the days have moved.",
+    "Wednesday has brought us to the middle of the week.",
+    "Here we are halfway through, with part of the journey behind us.",
+    "The week has reached its centre, and we are still here to see it.",
+    "Another Wednesday has come, a good point to catch our breath.",
+    "We have climbed to the top of the week's hill by grace.",
+    "Midweek has met us with some work done and some still waiting.",
+    "This Wednesday reminds us that we have already come a fair distance.",
+    "Half of the week is gone, and mercy has followed us through all of it.",
+    "Today stands right between how the week began and how it will end.",
+  ],
+  4: [
+    "Thursday is here, and the end of the working week is in sight.",
+    "We have come a long way into this week.",
+    "Here we are on Thursday, closer to the finish than to the start.",
+    "Another Thursday has arrived, and it is a fine day for thanksgiving.",
+    "The week is almost over, and we have been kept through every day of it.",
+    "This Thursday finds us still moving, still hoping and still breathing.",
+    "Just a little more and the working week will be complete.",
+    "Thursday has come with its own gifts, quiet as they may be.",
+    "So much of this week is already behind us, and we are grateful.",
+    "Today brings us to the home stretch of the week.",
+  ],
+  5: [
+    "Friday is here at last, and we have been carried to the end of the working week.",
+    "We have made it to another Friday by grace.",
+    "The week is winding down, and what a journey it has been.",
+    "Another Friday has come, bringing the weekend close behind it.",
+    "Here we are at the close of the working week, still standing.",
+    "This Friday invites us to look back over the week with thankful eyes.",
+    "The long week is nearly done, and mercy has not failed us once.",
+    "Friday has arrived with that familiar sense of relief.",
+    "Not everyone saw the end of this week, yet we have been privileged to.",
+    "Today we get to say that another week is almost complete.",
+  ],
+  6: [
+    "It is Saturday, a welcome pause after the week's labour.",
+    "The weekend is here, and there is room to breathe.",
+    "Another Saturday has come, with time for rest and for the people we love.",
+    "Here we are at the end of the week, kept safe through all of it.",
+    "Saturday has arrived with its slower pace and its small joys.",
+    "This weekend is a gift after all the running around of the past days.",
+    "We have been brought through the week to enjoy another Saturday.",
+    "Today offers a chance to rest, to catch up and to be thankful.",
+    "What a blessing to see the last day of the week.",
+    "This Saturday gives us space to look back before a new week begins.",
+  ],
+};
+
+// Used instead on special days and the first of the month.
+const SPECIAL_LEADS = [
+  "Today is no ordinary day, and we are glad to be alive to see it.",
+  "What a privilege it is to witness a day like this.",
+  "This is a special day, and mercy has brought us to it.",
+  "Not everyone lived to see today, but we have been counted among those who did.",
+  "A day like this calls us to pause and remember how far we have come.",
+  "Here we are, kept and preserved to mark this day.",
+  "Today carries its own meaning, and it is good to share it with you.",
+  "We have been given the gift of seeing this day, and that is no small thing.",
+  "Some days deserve to be received with a full heart, and this is one of them.",
+  "It is a joy to be alive and well on a day such as this.",
+];
+
+// Where we are in the month, added to some ordinary days.
+const MONTH_NOTES = {
+  early: [
+    "{month} is still young, and there is much good to look forward to.",
+    "These are the early days of {month}, and the month is still unfolding.",
+    "With {month} just getting started, hope has plenty of room to grow.",
+  ],
+  middle: [
+    "{month} is moving along, and we are moving along with it.",
+    "We are well into {month} now, and mercy has not run out.",
+    "In the thick of {month}, there is still time for good things.",
+  ],
+  late: [
+    "{month} is drawing to a close, and we have been preserved through it.",
+    "We are in the closing days of {month}, with many reasons to be thankful.",
+    "As {month} winds down, it is clear that we have not walked it alone.",
+  ],
+};
+
+// Thanks to God for the gift of the day, matched to the time.
+const THANKS = {
+  morning: [
+    "We thank God for the gift of this morning, because waking up is a mercy we did not earn.",
+    "For the breath in our lungs this morning, we are grateful to God.",
+    "God has given us the gift of a new morning, and we do not take it lightly.",
+    "We are thankful to God for keeping us through the night and showing us the light of day.",
+    "This morning is a present from God, wrapped in fresh mercy.",
+    "To God be the thanks for another sunrise and another chance.",
+    "We bless God for the gift of life that greeted us when we opened our eyes.",
+    "It is only by the kindness of God that we are up this morning, and we are grateful.",
+    "Every part of this morning is a gift, and we give God the glory for it.",
+    "We are grateful to God that the night did not keep us and the morning has received us.",
+    "How good God has been to grant us this new day.",
+    "We start by thanking God for health, for life and for the gift of today.",
+  ],
+  afternoon: [
+    "We thank God for the gift of this day and for bringing us safely this far into it.",
+    "For strength that has lasted until this afternoon, we are grateful to God.",
+    "God has been faithful since the morning, and this afternoon is another gift from Him.",
+    "We are thankful to God for every hour of today that has passed in His care.",
+    "This afternoon is a gift from God, and it is worth pausing to say so.",
+    "To God be the thanks for preserving us through the busy part of the day.",
+    "We bless God for the gift of life, still ours this afternoon.",
+    "It is by the kindness of God that we have come this far today.",
+    "Even in the rush of the day, we are grateful to God for the gift of being here.",
+    "We give God the glory for the mercies that have met us since we woke up.",
+    "How good God has been to keep us going until now.",
+    "We pause to thank God for health, for provision and for today.",
+  ],
+  evening: [
+    "We thank God for the gift of today and for bringing us to its close.",
+    "For seeing us safely into this evening, we are grateful to God.",
+    "God has carried us from morning till now, and that is a gift we treasure.",
+    "We are thankful to God for every danger He turned away from us today.",
+    "This evening is a gift from God, a quiet space to count our mercies.",
+    "To God be the thanks for another day lived and another night given.",
+    "We bless God for the gift of life that has lasted through the day.",
+    "It is by the kindness of God that we are here to see the evening.",
+    "Whatever today held, we are grateful to God that it did not swallow us.",
+    "We give God the glory for the strength that got us through the day.",
+    "How good God has been to us from sunrise to sunset.",
+    "We end the day thanking God for His protection, His provision and His patience.",
+  ],
+};
+
+// ------------------------------------------------------ 3. Prayer
+const PRAYER_OPENINGS = [
   "Let us pray.",
-  "So today we pray:",
-  "With that in mind, we pray:",
-  "Together we say:",
-  "Let us ask for grace:",
-  "Let this be our prayer:",
-  "And so we ask:",
-  "We lift this prayer:",
+  "Let us take a moment to pray.",
+  "So here is my prayer for us.",
+  "I would like to pray with you.",
+  "Please join me in this short prayer.",
+  "My prayer for you and for me is this.",
+  "Let us talk to God for a moment.",
+  "With thankful hearts, let us pray.",
+  "Here is what I am asking God for us.",
+  "Let us commit ourselves into His hands.",
+  "Heavenly Father, we come before You with thankful hearts.",
+  "Dear Lord, we thank You and we look up to You.",
+  "Father, we are grateful, and we bring ourselves to You.",
+  "Gracious God, hear us as we pray.",
+  "Faithful Father, we lift our hearts to You this {tod}.",
+  "Almighty God, we return to You with thanksgiving.",
+  "Lord, we thank You for Your mercies and we ask for more.",
+  "Our Father, we humbly come to You this {tod}.",
 ];
 
-// ----------------------------------------------------------------- Closings
+// A prayer matched to the time of day.
+const TIME_PRAYERS = {
+  morning: [
+    "As we step out this morning, may God order our steps, shield us on every road and bring us back home safe.",
+    "May the Lord who kept us through the night go before us today and make every crooked path straight.",
+    "May our morning hustle meet divine favour, and may no door we knock on be shut against us.",
+    "May this morning's light bring good news, fresh strength and open doors.",
+    "May we leave our houses in peace and return in joy, with testimonies to share.",
+    "Whatever we are facing this morning, may the mercy of God speak for us.",
+    "Thank You, Lord, for waking us up this morning. May every hour of today be covered by Your grace.",
+    "May the dew of a new morning refresh our spirits, and may no weight from yesterday follow us into today.",
+    "May the first hours of this day set the tone for good things all through it.",
+    "As the sun rises on us, may favour rise on every area of our lives.",
+    "May we meet kind faces, good news and smooth roads from the moment we step out.",
+    "Let this morning be the beginning of something better than we have ever seen.",
+    "May the God who woke us up also walk with us through every hour of today.",
+    "May our mornings always be full of mercy, and may none of our days begin in fear.",
+    "May our early efforts today return to us as lasting rewards.",
+    "May the peace of God guard our thoughts this morning and settle every anxious heart.",
+  ],
+  afternoon: [
+    "As the day wears on, may God renew our strength and keep us from every weariness of body and mind.",
+    "May the rest of today bring us good news, unexpected favour and a calm heart.",
+    "In the heat of the afternoon, may the Lord be our shade and our provider.",
+    "May no pressure of today weigh us down; may grace carry us to the finish line of the day.",
+    "May God finish what He started in our hands today and let it speak well for us.",
+    "Wherever this afternoon finds us, in traffic, at the office, in the market or at home, may the peace of God find us there too.",
+    "May the second half of today be sweeter than the first, and may every unfinished task find its completion.",
+    "If this day has been heavy so far, may the Lord lighten it and turn the afternoon around for good.",
+    "May the strength we started the day with be renewed, and may we finish well.",
+    "May our afternoon be free of delays, quarrels and bad news.",
+    "As we pause for a moment today, may God fill us again with peace and courage.",
+    "May the favour of God meet us in every meeting, every errand and every conversation this afternoon.",
+    "May we not tire of doing good, and may due season bring its reward.",
+    "May this afternoon hold good surprises, and may every worry we carried lose its grip on us.",
+    "Lord, be our rest in the middle of the rush, and our joy in the middle of the work.",
+    "May the rest of today be safe, smooth and fruitful for us and everyone we love.",
+  ],
+  evening: [
+    "As the day closes, may God gather us safely home and turn today's tiredness into thanksgiving.",
+    "May the Lord who brought us through today keep us through the night, and may we wake up to fresh mercies.",
+    "For every battle we survived today, and every door we did not even know He opened, we say thank You, Lord.",
+    "May our evening be peaceful, our homes be safe and our sleep be sweet tonight.",
+    "Whatever today left unfinished, may grace complete it, and may we rest without fear or worry.",
+    "May God keep watch over our homes and our loved ones tonight.",
+    "Thank You, Lord, for bringing us to the end of this day. Cover us as we rest and wake us with joy.",
+    "May every worry we carried today be left at the feet of Jesus, and may we sleep without fear.",
+    "As the lights come on in our homes tonight, may the light of God's peace fill every room.",
+    "May no harm come near us tonight, and may we wake up to a morning brighter than we hoped.",
+    "For the strength to start, the grace to continue and the mercy to finish, we give thanks this evening.",
+    "May our dreams tonight be sweet, our rest be deep and our waking be full of promise.",
+    "May the God who neither slumbers nor sleeps stand guard over us tonight.",
+    "May the burdens of today dissolve as we rest, and may tomorrow meet us with new strength.",
+    "May we close this day with gratitude, forgive what needs forgiving and sleep in peace.",
+    "Let the evening bring us rest, laughter and the warmth of the people we love.",
+  ],
+};
+
+// One more request. Each starts with a verb so it fits the frames below.
+const REQUEST_FRAMES = [
+  "Please, Lord, {req}.",
+  "We also ask You to {req}.",
+  "And Father, {req}.",
+  "Above all, {req}.",
+  "In Your kindness, {req}.",
+  "Lord, in Your mercy, {req}.",
+];
+const PRAYER_REQUESTS = [
+  "keep us safe on every road we travel",
+  "let Your favour go ahead of us",
+  "bless the work of our hands and prosper our plans",
+  "fill our homes with peace and our hearts with joy",
+  "open doors that no one can shut",
+  "send us good news we did not expect",
+  "guard our health and strengthen our bodies",
+  "supply every need we carry, according to Your riches",
+  "turn every delay into double honour",
+  "protect our families from every harm, seen and unseen",
+  "give us wisdom for every choice we must make",
+  "heal every wound that no one else can see",
+  "let no evil report come near our dwelling",
+  "surround us with kind people and divine helpers",
+  "calm every anxious thought and restore our rest",
+  "let our hustle meet Your blessing",
+  "make a way where there seems to be no way",
+  "renew our strength when we grow weary",
+  "answer the prayers we have prayed in secret",
+  "let our light shine so that others find hope in us",
+  "keep our minds clear and our hearts humble",
+  "lift every burden we have carried too long",
+  "let goodness and mercy follow us all our days",
+  "bring our loved ones home safe and whole",
+  "restore whatever the years have stolen from us",
+  "give us joy that no worry can take away",
+  "make us a blessing to everyone we meet",
+  "settle every quarrel and bring peace where there is tension",
+  "pour Your grace on our children and the young ones we love",
+  "cover our parents and elders with good health and honour",
+];
+
+// Every prayer ends in Jesus' name.
 const AMENS = [
-  "Amen.",
-  "In Jesus' name, amen.",
-  "This is our prayer. Amen.",
-  "And we say a big Amen!",
-  "We receive it. Amen.",
-  "Let it be so, in Jesus' name. Amen.",
-  "Amen and amen.",
+  "We ask all this in Jesus' name. Amen.",
+  "In Jesus' name we pray. Amen.",
+  "This we ask in the mighty name of Jesus. Amen.",
   "In Jesus' mighty name, amen.",
-  "We say Amen, and we receive it.",
-  "So shall it be. Amen.",
-  "It is well, and it shall be well. Amen.",
-  "We hold on to this by faith. Amen.",
-  "May it be so, Lord. Amen.",
-  "To God be the glory. Amen.",
-  "We believe it. Amen.",
-  "Amen, and thank You, Lord.",
-  "We seal it in Jesus' name. Amen.",
-  "That is our prayer. Amen!",
-  "Let all who agree say Amen!",
-  "Done, in Jesus' name. Amen.",
+  "We pray in Jesus' name, amen.",
+  "All this we ask in Jesus' name. Amen.",
+  "We receive it in Jesus' name. Amen.",
+  "Let it be so for us, in Jesus' name. Amen.",
+  "We thank You for answering, in Jesus' name. Amen.",
+  "We commit it all to You in Jesus' name. Amen.",
+  "By faith we claim it in Jesus' name. Amen.",
+  "In the precious name of Jesus we have prayed. Amen.",
+  "Hear and answer us, in Jesus' name. Amen.",
+  "We seal this prayer in Jesus' name. Amen.",
+  "With confidence we ask it in Jesus' name. Amen.",
+  "Thank You, Lord. In Jesus' name, amen.",
+  "In the name of Jesus Christ our Lord, amen.",
+  "We trust You for it all, in Jesus' name. Amen.",
 ];
 
-// A short well-wish that ends the message, matched to the time of day.
+// --------------------------------------------- 4. Love, hope, goodbye
+const LOVE_LINES = [
+  "Please remember that God loves you deeply.",
+  "Never forget how much God loves you.",
+  "Wherever you are, God's love is there with you.",
+  "Above everything else, know that you are loved by God.",
+  "God's love for you has not changed and will not change.",
+  "You are precious to God, more than you may realise.",
+  "Keep it in your heart that God cares about every detail of your life.",
+  "The love of God is bigger than whatever is troubling you.",
+  "God sees you, He knows you and He loves you still.",
+  "Do not let anything convince you that God has forgotten you.",
+  "You are never alone, because the God who loves you stays close.",
+  "God's love does not depend on how well this week has gone.",
+  "Even on the hard days, God is holding you with love.",
+  "The One who made you has not taken His eyes off you.",
+  "There is no moment when God stops caring for you.",
+  "His love found you before today and it will follow you after it.",
+  "You matter to God, and your tears do not go unnoticed.",
+  "However things look, God's heart towards you is kind.",
+  "Rest in the truth that God loves you just as you are.",
+  "God's love is the one thing that no season can take from you.",
+  "Your name is not forgotten before God.",
+  "He who has kept you this far loves you too much to leave you now.",
+  "The same God who watches over the whole world is watching over you.",
+  "Let this sink in today: you are dearly loved by God.",
+];
+const HOPE_LINES = [
+  "Stay hopeful, for all will be well.",
+  "Hold on to hope, because it is going to be well with you.",
+  "Do not give up; things will surely turn out well.",
+  "Keep your hope alive, for better days are ahead.",
+  "Whatever you are waiting for, take heart, all will be well.",
+  "Be encouraged, because this too shall end in testimony.",
+  "Keep trusting Him, and you will see that all is well.",
+  "So lift up your head and expect good things.",
+  "Please do not lose heart; it will be well in the end.",
+  "Stay strong and stay hopeful, for God is working things out.",
+  "Even if the answer seems slow, all will be well.",
+  "Your story will end in joy, so keep believing.",
+  "Let hope stay with you, because the best can still happen.",
+  "Take courage, for the situation will not remain the same.",
+  "Keep smiling in faith, all shall be well.",
+  "Do not worry too much; He has it all in His hands.",
+  "Look forward with hope, because tomorrow can be kinder than yesterday.",
+  "Hang in there, for your joy is on the way.",
+  "Trust His timing, and know that it will all come together.",
+  "Be at peace, because all will surely be well with you and yours.",
+  "Never let go of hope; God has not finished with your matter.",
+  "However long the night, morning will come, and all will be well.",
+  "Face what is ahead with confidence, for you will come through it.",
+  "Keep praying and keep hoping, because it is well.",
+];
+
 const WELL_WISHES = {
   morning: [
     "Have a blessed and productive day ahead.",
@@ -223,120 +586,6 @@ const CLOSERS = [
   "☀️", "❤️", "🌻", "🙂", "🌸", "🤝",
   "💫", "🌼", "💐", "🤗", "😇", "🌺", "🧡", "💙",
   "🌈", "🌷", "🕯️", "🫶", "🙏🏽", "🙏🏾", "🌹", "⭐",
-];
-
-// ----------------------------------------------------------- Time prayers
-// A prayer matched to the time the message is opened.
-const TIME_PRAYERS = {
-  morning: [
-    "As we step out this morning, may God order our steps, shield us on every road and bring us back home safe.",
-    "May the Lord who kept us through the night go before us today and make every crooked path straight.",
-    "May our morning hustle meet divine favour, and may no door we knock on be shut against us.",
-    "May this morning's light bring good news, fresh strength and open doors.",
-    "May we leave our houses in peace and return in joy, with testimonies to share.",
-    "Whatever we are facing this morning, may the mercy of God speak for us.",
-    "Thank You, Lord, for waking us up this morning. May every hour of today be covered by Your grace.",
-    "May the dew of a new morning refresh our spirits, and may no weight from yesterday follow us into today.",
-    "May the first hours of this day set the tone for good things all through it.",
-    "As the sun rises on us, may favour rise on every area of our lives.",
-    "May we meet kind faces, good news and smooth roads from the moment we step out.",
-    "Let this morning be the beginning of something better than we have ever seen.",
-    "May the God who woke us up also walk with us through every hour of today.",
-    "May our mornings always be full of mercy, and may none of our days begin in fear.",
-    "May our early efforts today return to us as lasting rewards.",
-    "May the peace of God guard our thoughts this morning and settle every anxious heart.",
-  ],
-  afternoon: [
-    "As the day wears on, may God renew our strength and keep us from every weariness of body and mind.",
-    "May the rest of today bring us good news, unexpected favour and a calm heart.",
-    "In the heat of the afternoon, may the Lord be our shade and our provider.",
-    "May no pressure of today weigh us down; may grace carry us to the finish line of the day.",
-    "May God finish what He started in our hands today and let it speak well for us.",
-    "Wherever this afternoon finds us, in traffic, at the office, in the market or at home, may the peace of God find us there too.",
-    "May the second half of today be sweeter than the first, and may every unfinished task find its completion.",
-    "If this day has been heavy so far, may the Lord lighten it and turn the afternoon around for good.",
-    "May the strength we started the day with be renewed, and may we finish well.",
-    "May our afternoon be free of delays, quarrels and bad news.",
-    "As we pause for a moment today, may God fill us again with peace and courage.",
-    "May the favour of God meet us in every meeting, every errand and every conversation this afternoon.",
-    "May we not tire of doing good, and may due season bring its reward.",
-    "May this afternoon hold good surprises, and may every worry we carried lose its grip on us.",
-    "Lord, be our rest in the middle of the rush, and our joy in the middle of the work.",
-    "May the rest of today be safe, smooth and fruitful for us and everyone we love.",
-  ],
-  evening: [
-    "As the day closes, may God gather us safely home and turn today's tiredness into thanksgiving.",
-    "May the Lord who brought us through today keep us through the night, and may we wake up to fresh mercies.",
-    "For every battle we survived today, and every door we did not even know He opened, we say thank You, Lord.",
-    "May our evening be peaceful, our homes be safe and our sleep be sweet tonight.",
-    "Whatever today left unfinished, may grace complete it, and may we rest without fear or worry.",
-    "May God keep watch over our homes and our loved ones tonight.",
-    "Thank You, Lord, for bringing us to the end of this day. Cover us as we rest and wake us with joy.",
-    "May every worry we carried today be left at the feet of Jesus, and may we sleep without fear.",
-    "As the lights come on in our homes tonight, may the light of God's peace fill every room.",
-    "May no harm come near us tonight, and may we wake up to a morning brighter than we hoped.",
-    "For the strength to start, the grace to continue and the mercy to finish, we give thanks this evening.",
-    "May our dreams tonight be sweet, our rest be deep and our waking be full of promise.",
-    "May the God who neither slumbers nor sleeps stand guard over us tonight.",
-    "May the burdens of today dissolve as we rest, and may tomorrow meet us with new strength.",
-    "May we close this day with gratitude, forgive what needs forgiving and sleep in peace.",
-    "Let the evening bring us rest, laughter and the warmth of the people we love.",
-  ],
-};
-
-// ----------------------------------------------------- Prayer builder
-// Joins an invocation, a request and an ending into a full prayer. Every
-// request begins with a verb, so it fits all of the frames below.
-const INVOCATIONS = [
-  "Lord,", "Father,", "Dear God,", "Heavenly Father,",
-  "Gracious God,", "Faithful Father,", "Lord of mercy,", "Almighty God,",
-];
-
-const PRAYER_FRAMES = [
-  "{inv} {req}{tail}",
-  "{inv} {req}{tail}",
-  "We ask You, Lord, to {req}{tail}",
-  "Please, {inv} {req}{tail}",
-  "{inv} we trust You to {req}{tail}",
-];
-
-const PRAYER_REQUESTS = [
-  "keep us safe on every road we travel",
-  "let Your favour go ahead of us",
-  "bless the work of our hands and prosper our plans",
-  "fill our homes with peace and our hearts with joy",
-  "open doors that no one can shut",
-  "send us good news we did not expect",
-  "guard our health and strengthen our bodies",
-  "supply every need we carry, according to Your riches",
-  "turn every delay into double honour",
-  "protect our families from every harm, seen and unseen",
-  "give us wisdom for every choice we must make",
-  "heal every wound that no one else can see",
-  "let no evil report come near our dwelling",
-  "surround us with kind people and divine helpers",
-  "calm every anxious thought and restore our rest",
-  "let our hustle meet Your blessing",
-  "make a way where there seems to be no way",
-  "renew our strength when we grow weary",
-  "answer the prayers we have prayed in secret",
-  "let our light shine so that others find hope in us",
-  "keep our minds clear and our hearts humble",
-  "lift every burden we have carried too long",
-  "let goodness and mercy follow us all our days",
-  "bring our loved ones home safe and whole",
-  "restore whatever the years have stolen from us",
-  "give us joy that no worry can take away",
-  "make us a blessing to everyone we meet",
-  "settle every quarrel and bring peace where there is tension",
-  "pour Your grace on our children and the young ones we love",
-  "cover our parents and elders with good health and honour",
-];
-
-const PRAYER_TAILS = [
-  ".", ".", " today.", " this {tod}.", " in Your mercy.",
-  " for us and for those we love.", " and let it show for all to see.",
-  " and let us not be ashamed.",
 ];
 
 // -------------------------------------------------- General reflections
@@ -432,7 +681,7 @@ export const THEMES = {
       "Today we start again, and starting again is itself a form of courage.",
       "Behind every busy road and crowded bus today are people praying for a good week, and we are among them.",
       "Monday does not have to be dreaded. It can be a doorway to the things we have been praying for.",
-      "Before the emails, the calls and the meetings begin, a quiet prayer can set the whole week straight.",
+      "Between the emails, the calls and the meetings, a quiet prayer can set the whole week straight.",
       "Some of us woke up today with a heavy heart. Monday is a good day to hand it over and walk lighter.",
       "A week is just seven chances to do a little better, and today is the first one.",
       "The alarm may be unwelcome, but being alive to hear it is a blessing.",
@@ -772,13 +1021,13 @@ const SPECIALS = {
       "The darkest day became the doorway to the greatest victory. Let that comfort us in our own dark days.",
     ],
     prayers: [
-      "Lord Jesus, thank You for the cross. Let its love and mercy touch every part of our lives today.",
+      "Lord, thank You for the cross. Let its love and mercy touch every part of our lives today.",
       "Father, as we remember Your sacrifice, wash us, forgive us and make us new.",
       "May the grace that flowed from Calvary cover our homes, our hearts and our families.",
       "Lord, let us honour this day with reverence and a thankful heart.",
       "May every burden we carry be laid at the foot of the cross today, and may we leave it there.",
       "Lord, where there is sorrow, bring comfort. Where there is guilt, bring forgiveness. Where there is fear, bring peace.",
-      "Thank You, Jesus, for loving us to the end. May we love others the way You love us.",
+      "Thank You, Lord, for loving us to the end. May we love others the way You love us.",
     ],
   },
   easter: {
@@ -794,7 +1043,7 @@ const SPECIALS = {
       "Every hope we thought was buried can rise again, because the God of Easter is still at work.",
     ],
     prayers: [
-      "Lord Jesus, thank You for rising from the dead. May the power of Your resurrection fill our lives.",
+      "Father, thank You for raising Jesus from the dead. May the power of that resurrection fill our lives.",
       "Father, let every dead area of our lives receive new life today.",
       "May the joy of Easter fill our homes, and may our families be blessed with love and peace.",
       "May every stone in our way be rolled away, and every closed door be opened.",
@@ -829,17 +1078,17 @@ const SPECIALS = {
     name: "Christmas Eve",
     wish: "Happy Christmas Eve",
     reflections: [
-      "Tonight the whole world waits to celebrate the birth of the Saviour.",
+      "The whole world is waiting to celebrate the birth of the Saviour.",
       "Christmas is near, and with it the joy of family, food, music and the story of God coming close to us.",
       "Many of us are travelling home, packing gifts and preparing meals. May our hearts be as ready as our houses.",
       "The first Christmas happened in a humble place, and it reminds us that God is found in simple things.",
-      "Tonight, we think of those who cannot be with their loved ones, and we hold them close in prayer.",
+      "We think of those who cannot be with their loved ones, and we hold them close in prayer.",
       "The joy of Christmas is not in what we receive, but in the gift we have already been given.",
       "As we prepare to celebrate, let us remember those who have less and share what we have.",
     ],
     prayers: [
       "Lord, bring every traveller home safely this Christmas.",
-      "Father, let peace fill our homes tonight, and let love fill our tables tomorrow.",
+      "Father, let peace fill our homes, and let love fill our tables.",
       "May the joy of Christmas find everyone who is lonely, grieving or far from home.",
       "Lord, bless every family preparing to celebrate, and let no tragedy mar our joy.",
       "May the Prince of Peace reign in our hearts this Christmas.",
@@ -860,7 +1109,7 @@ const SPECIALS = {
       "Whatever we have or do not have today, we have the greatest gift of all: a Saviour.",
     ],
     prayers: [
-      "Lord, thank You for sending Jesus. May His peace and joy fill every home today.",
+      "Lord, thank You for sending Your Son. May His peace and joy fill every home today.",
       "Father, bless every family gathered today, and be near to those who are alone.",
       "May the love of Christ overflow in our hearts and be shared with everyone we meet.",
       "Lord, let this Christmas be a season of joy, unity and new beginnings for us.",
@@ -1085,76 +1334,61 @@ const MONTH_NAMES = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-function timeOfDay(now = new Date()) {
+export function timeOfDay(now = new Date()) {
   const h = now.getHours();
   if (h < 12) return 'morning';
   if (h < 17) return 'afternoon';
   return 'evening';
 }
 
-// Which pieces each shape uses, in order.
-const SHAPES = [
-  'full', 'full', 'full',
-  'short', 'short',
-  'lead', 'lead',
-  'double', 'double',
-  'brief',
-];
-
-function buildPrayer(seed) {
-  const frame = pick(PRAYER_FRAMES, `${seed}|frame`);
-  return frame
-    .replace('{inv}', pick(INVOCATIONS, `${seed}|inv`))
-    .replace('{req}', pick(PRAYER_REQUESTS, `${seed}|req`))
-    .replace('{tail}', pick(PRAYER_TAILS, `${seed}|tail`));
+function monthPart(date) {
+  const day = date.getDate();
+  if (day <= 10) return 'early';
+  return day <= 20 ? 'middle' : 'late';
 }
 
 export function greetingFor(contact, viewDate, now = new Date()) {
   const theme = themeFor(viewDate);
   const tod = timeOfDay(now);
-  const seed = `${contact.phone}|${fmtDateKey(viewDate)}`;
+  const seed = `${contact.phone}|${fmtDateKey(viewDate)}|${tod}`;
+  const from = (list, slot) => pick(list, `${seed}|${slot}`);
+  const join = (parts) => parts.filter(Boolean).join(' ');
 
-  const reflections = theme.general ? theme.reflections.concat(GENERAL_REFLECTIONS) : theme.reflections;
-  const useBuiltPrayer = theme.general && chance(40, `${seed}|usebuilt`);
-
-  const iconRaw = pick(OPENER_ICONS[tod], `${seed}|icon`);
-  const opener = `${iconRaw ? `${iconRaw} ` : ''}${pick(OPENERS, `${seed}|opener`)}`;
-  const checkin = pick(CHECKINS[tod], `${seed}|checkin`);
-  const season = chance(30, `${seed}|useseason`)
-    ? pick(SEASON_LINES[SEASON_BY_MONTH[viewDate.getMonth()]], `${seed}|season`)
+  // 1. Salutation
+  const icon = from(OPENER_ICONS[tod], 'icon');
+  const season = chance(25, `${seed}|useseason`)
+    ? from(SEASON_LINES[SEASON_BY_MONTH[viewDate.getMonth()]], 'season')
     : '';
-  const reflection = pick(reflections, `${seed}|reflection`);
-  const prayer = useBuiltPrayer ? buildPrayer(`${seed}|built`) : pick(theme.prayers, `${seed}|prayer`);
-  const timePrayer = pick(TIME_PRAYERS[tod], `${seed}|time`);
-  const bridge = pick(BRIDGES, `${seed}|bridge`);
-  const amen = pick(AMENS, `${seed}|amen`);
-  const wellWish = pick(WELL_WISHES[tod], `${seed}|wish`);
+  const salutation = join([icon, from(OPENERS, 'opener'), from(CHECKINS[tod], 'checkin'), season]);
 
-  let closer = pick(CLOSERS, `${seed}|closer`);
-  if (chance(20, `${seed}|doubleclose`)) {
-    const second = pick(CLOSERS, `${seed}|closer2`);
-    if (second !== closer) closer = `${closer}${second}`;
-  }
+  // 2. The day, and thanks to God for it
+  const lead = from(theme.general ? DAY_LEADS[viewDate.getDay()] : SPECIAL_LEADS, 'lead');
+  const monthNote = theme.general && chance(30, `${seed}|usemonth`)
+    ? from(MONTH_NOTES[monthPart(viewDate)], 'month')
+    : '';
+  const reflections = theme.general ? theme.reflections.concat(GENERAL_REFLECTIONS) : theme.reflections;
+  const commentary = join([lead, monthNote, from(reflections, 'reflection'), from(THANKS[tod], 'thanks')]);
 
-  const closing = `${amen} ${wellWish} ${closer}`;
-  const shape = pick(SHAPES, `${seed}|shape`);
+  // 3. Prayer in Jesus' name
+  const request = from(REQUEST_FRAMES, 'frame').replace('{req}', from(PRAYER_REQUESTS, 'request'));
+  const prayer = join([
+    from(PRAYER_OPENINGS, 'opening'),
+    from(theme.prayers, 'prayer'),
+    from(TIME_PRAYERS[tod], 'time'),
+    request,
+    from(AMENS, 'amen'),
+  ]);
 
-  let parts;
-  if (shape === 'short') {
-    parts = [`*${opener}*`, season, prayer, closing];
-  } else if (shape === 'lead') {
-    parts = [`*${opener}* ${checkin}`, season, reflection, [bridge, prayer].filter(Boolean).join(' '), closing];
-  } else if (shape === 'double') {
-    parts = [`*${opener}*`, season, prayer, timePrayer, closing];
-  } else if (shape === 'brief') {
-    parts = [`*${opener}*`, timePrayer, closing];
-  } else {
-    parts = [`*${opener}*`, season, reflection, `${prayer} ${timePrayer}`, closing];
-  }
+  // 4. God's love, hope and goodbye
+  const reminder = join([
+    from(LOVE_LINES, 'love'),
+    from(HOPE_LINES, 'hope'),
+    from(WELL_WISHES[tod], 'wish'),
+    from(CLOSERS, 'closer'),
+  ]);
 
   const month = MONTH_NAMES[viewDate.getMonth()];
-  return parts
-    .filter(Boolean)
+  return [salutation, commentary, prayer, reminder]
     .join('\n\n')
     .replace(/{tod}/g, tod)
     .replace(/{wish}/g, theme.wish)
@@ -1187,9 +1421,4 @@ const NEW_MONTH_NAME_VALUE = NEW_MONTH_NAME;
 /** Name of the theme that applies on the given date. */
 export function themeNameFor(date) {
   return themeFor(date).name;
-}
-
-/** Builds the WhatsApp click-to-chat link for a number and message. */
-export function waLink(phone, message) {
-  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }

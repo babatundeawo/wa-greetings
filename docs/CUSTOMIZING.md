@@ -6,19 +6,20 @@ You can do all of this from the GitHub website: open a file, click the pencil ic
 
 Open `src/messages.js`. Everything is a list of lines. Add a new one by copying a line inside the same square brackets, changing the words between the quote marks, and keeping the comma at the end. Each line sits between double quote marks ("like this"). Do not type a double quote mark inside the words; apostrophes are fine.
 
-The lists, from the top of the file:
+Every message has four paragraphs, and the lists are grouped the same way, from the top of the file:
 
-- `OPENERS`: how a message starts.
-- `CHECKINS`, `SEASON_LINES`, `BRIDGES`: small optional extras.
-- `AMENS`, `WELL_WISHES`, `CLOSERS`: how a message ends.
-- `TIME_PRAYERS`: a prayer for the morning, afternoon or evening.
-- `INVOCATIONS`, `PRAYER_REQUESTS`, `PRAYER_TAILS`: pieces the app joins into extra prayers. Each request must start with a verb (for example "keep us safe"), so it reads well after "Lord," and after "We ask You, Lord, to".
-- `GENERAL_REFLECTIONS`: thoughts that fit any ordinary day.
-- `THEMES`: each weekday's own reflections and prayers (0 is Sunday).
-- `NEW_MONTH_THEME`: used on the 1st of every month.
-- `SPECIALS`: Good Friday, Easter, New Year, Christmas and other special days. Their dates are in `FIXED_SPECIALS`; Easter is worked out automatically.
+1. Salutation: `OPENERS`, `OPENER_ICONS`, `CHECKINS`, `SEASON_LINES`.
+2. The day: `DAY_LEADS`, `SPECIAL_LEADS`, `MONTH_NOTES`, `THANKS`, plus the reflections in `GENERAL_REFLECTIONS`, `THEMES` (0 is Sunday), `NEW_MONTH_THEME` and `SPECIALS`.
+3. Prayer: `PRAYER_OPENINGS`, the prayers inside each theme, `TIME_PRAYERS`, `REQUEST_FRAMES`, `PRAYER_REQUESTS` and `AMENS`. Each request must start with a verb (for example "keep us safe"), and every line in `AMENS` should mention Jesus' name.
+4. Love and hope: `LOVE_LINES`, `HOPE_LINES`, `WELL_WISHES`, `CLOSERS`.
+
+Special days are dated in `FIXED_SPECIALS`; Easter is worked out automatically.
 
 Special words you can use inside a message: `{tod}` becomes morning, afternoon or evening; `{wish}` becomes the day's greeting (for example "Happy Monday"); `{month}` becomes the month name.
+
+## Choose WhatsApp or WhatsApp Business
+
+Each contact card has a **WhatsApp | Business** switch. The choice is saved for that contact, and everyone starts on WhatsApp. It works on Android, in Chrome or the installed app. iPhone and computers cannot be told which app to open, so they open your usual WhatsApp.
 
 ## Read or edit a message before sending
 

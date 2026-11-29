@@ -12,7 +12,8 @@ A private WhatsApp greeting assistant. Each day it writes warm, prayerful messag
 
 ## What it does
 
-- Writes a different message for every contact and every day, in plain Nigerian-friendly English. Messages are assembled from many pieces in five different shapes (long, short, reflective, double prayer and brief), which gives millions of distinct messages.
+- Writes four-paragraph messages (greeting, the day with thanks to God, a prayer in Jesus' name, and a reminder of God's love and hope) for every contact, day and time of day. Each paragraph is assembled from many sentences, so two people getting the same message is extremely unlikely.
+- Lets you choose WhatsApp or WhatsApp Business for each contact (Android).
 - Has a theme for each weekday, for the first of the month, and for special days: Good Friday, Easter, New Year, Christmas Eve, Christmas, Boxing Day, the last day of the year, Independence Day, Workers' Day and Democracy Day.
 - Matches the wording to the time of day and, now and then, to the season (harmattan, heat, rains). The sky above today's date follows the real hour too.
 - Sends through WhatsApp click-to-chat in one tap. Each card stays compact: the message is folded away, and the eye button opens it to preview or edit. You can also copy it.
