@@ -10,6 +10,8 @@
  *   3. a prayer, always ending in Jesus' name
  *   4. a reminder of God's love, hope that all will be well, and a goodbye
  *
+ * The owner's name (SIGNATURE) signs off underneath.
+ *
  * Each paragraph is itself built from several independently chosen sentences,
  * so the number of possible messages for any one day and time runs into the
  * trillions. Two contacts getting the same message is therefore extremely
@@ -28,6 +30,9 @@
  *   {wish}  the day's greeting, such as "Happy Monday"
  *   {month} the month name
  */
+
+// Signed at the end of every message.
+const SIGNATURE = 'Babatunde AWOYEMI';
 
 // ---------------------------------------------------- 1. Salutation
 const OPENERS = [
@@ -1388,7 +1393,7 @@ export function greetingFor(contact, viewDate, now = new Date()) {
   ]);
 
   const month = MONTH_NAMES[viewDate.getMonth()];
-  return [salutation, commentary, prayer, reminder]
+  return [salutation, commentary, prayer, reminder, SIGNATURE]
     .join('\n\n')
     .replace(/{tod}/g, tod)
     .replace(/{wish}/g, theme.wish)

@@ -13,6 +13,8 @@ Every message has four paragraphs, and the lists are grouped the same way, from 
 3. Prayer: `PRAYER_OPENINGS`, the prayers inside each theme, `TIME_PRAYERS`, `REQUEST_FRAMES`, `PRAYER_REQUESTS` and `AMENS`. Each request must start with a verb (for example "keep us safe"), and every line in `AMENS` should mention Jesus' name.
 4. Love and hope: `LOVE_LINES`, `HOPE_LINES`, `WELL_WISHES`, `CLOSERS`.
 
+The name under every message is `SIGNATURE`.
+
 Special days are dated in `FIXED_SPECIALS`; Easter is worked out automatically.
 
 Special words you can use inside a message: `{tod}` becomes morning, afternoon or evening; `{wish}` becomes the day's greeting (for example "Happy Monday"); `{month}` becomes the month name.
