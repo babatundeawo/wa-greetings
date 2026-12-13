@@ -15,7 +15,8 @@ import {
 } from 'firebase/firestore';
 import { auth, db, projectId } from './firebase.js';
 import { greetingFor, themeNameFor, timeOfDay } from './messages.js';
-import { APPS, canChooseApp, waLink } from './whatsapp.js';
+import { APPS, canChooseApp, statusLink, waLink } from './whatsapp.js';
+import { PERSONAL_END, STATUS_LIMIT, STREAMS, statusFor } from './status.js';
 import { diffContacts, readContactsFile } from './importer.js';
 import { registerServiceWorker, setupInstall } from './pwa.js';
 
@@ -72,6 +73,10 @@ const el = {
   progressSent: $('progressSent'), progressPending: $('progressPending'),
   savebar: $('savebar'), savebarText: $('savebarText'), saveBtn: $('saveBtn'), discardBtn: $('discardBtn'),
   toasts: $('toasts'), toTop: $('toTop'),
+  statusBtn: $('statusBtn'), statusDialog: $('statusDialog'), statusClose: $('statusClose'),
+  statusStreams: $('statusStreams'), statusApp: $('statusApp'), statusPrev: $('statusPrev'), statusNext: $('statusNext'),
+  statusDate: $('statusDate'), statusDateNote: $('statusDateNote'), statusText: $('statusText'), statusCount: $('statusCount'),
+  statusHint: $('statusHint'), statusAnother: $('statusAnother'), statusCopy: $('statusCopy'), statusSend: $('statusSend'),
   themeBtn: $('themeBtn'), signOutBtn: $('signOutBtn'), importBtn: $('importBtn'), resetBtn: $('resetSentBtn'),
   importDialog: $('importDialog'), importFile: $('importFile'), importPreview: $('importPreview'),
   importError: $('importError'), importConfirm: $('importConfirm'), importCancel: $('importCancel'),
@@ -426,14 +431,103 @@ function autosize(textarea) {
   textarea.style.height = `${textarea.scrollHeight + 2}px`;
 }
 
-async function copyText(text) {
+async function copyText(text, done = 'Message copied') {
   try {
     await navigator.clipboard.writeText(text);
-    toast('Message copied', 'success', 2400);
+    toast(done, 'success', 2400);
   } catch (e) {
     toast('Could not copy. Open Preview, then press and hold the message to select and copy it.', 'error', 5000);
   }
 }
+
+// ------------------------------------------------------ WhatsApp status
+// Statuses cannot be posted by an app, so this opens WhatsApp (or WhatsApp Business)
+// with today's text ready and you tap "My status" there.
+const status = { stream: 'personal', date: new Date(), variant: 0, built: false };
+const statusEdits = new Map();
+const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDay = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const statusKey = () => `${status.stream}|${dayKey(status.date)}|${status.variant}`;
+const currentStatus = () => statusEdits.get(statusKey()) ?? statusFor(status.stream, status.date, status.variant);
+
+function openStatus() {
+  try {
+    const saved = localStorage.getItem('dg-status-stream');
+    if (STREAMS[saved]) status.stream = saved;
+  } catch (e) { /* storage unavailable */ }
+  status.date = startOfDay(new Date());
+  status.variant = 0;
+  if (!status.built) {
+    status.built = true;
+    Object.entries(STREAMS).forEach(([key, { label }]) => el.statusStreams.append(h('button', {
+      type: 'button', 'data-stream': key, text: label,
+      onclick: () => {
+        status.stream = key;
+        status.variant = 0;
+        try { localStorage.setItem('dg-status-stream', key); } catch (e) { /* storage unavailable */ }
+        renderStatus();
+      },
+    })));
+  }
+  renderStatus();
+  el.statusDialog.showModal();
+}
+
+function renderStatus() {
+  const { stream, date } = status;
+  const { appName, app } = STREAMS[stream];
+  const today = startOfDay(new Date());
+  const days = Math.round((date - today) / 86400000);
+  const text = currentStatus();
+
+  el.statusStreams.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.stream === stream)));
+  el.statusApp.textContent = `Post from ${appName}.`;
+  el.statusDate.textContent = date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  el.statusDateNote.textContent = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
+  el.statusPrev.disabled = days <= 0;
+  el.statusNext.disabled = stream === 'personal' && date >= PERSONAL_END;
+  el.statusText.value = text;
+  updateStatusLink(app);
+
+  const android = canChooseApp();
+  el.statusHint.textContent = android
+    ? `Tap the green button. ${appName} opens with the text ready: choose My status, then Send.`
+    : 'Tap the green button and choose WhatsApp or WhatsApp Business from the share menu, then My status.';
+}
+
+function updateStatusLink(app = STREAMS[status.stream].app) {
+  const text = el.statusText.value;
+  el.statusCount.textContent = `${text.length} / ${STATUS_LIMIT}`;
+  el.statusCount.classList.toggle('is-over', text.length > STATUS_LIMIT);
+  const link = statusLink(text, app);
+  if (link) el.statusSend.setAttribute('href', link); else el.statusSend.removeAttribute('href');
+  el.statusSend.replaceChildren(icon('send'), document.createTextNode(canChooseApp() ? `Open ${STREAMS[status.stream].appName}` : 'Share status'));
+}
+
+el.statusText.addEventListener('input', () => {
+  statusEdits.set(statusKey(), el.statusText.value);
+  updateStatusLink();
+});
+el.statusPrev.addEventListener('click', () => { status.date = addDay(status.date, -1); status.variant = 0; renderStatus(); });
+el.statusNext.addEventListener('click', () => { status.date = addDay(status.date, 1); status.variant = 0; renderStatus(); });
+el.statusAnother.addEventListener('click', () => { status.variant += 1; statusEdits.delete(statusKey()); renderStatus(); });
+el.statusCopy.addEventListener('click', () => copyText(el.statusText.value, 'Status copied'));
+el.statusSend.addEventListener('click', async (e) => {
+  const text = el.statusText.value;
+  if (text.length > STATUS_LIMIT) {
+    e.preventDefault();
+    toast(`WhatsApp allows ${STATUS_LIMIT} characters in a status. Shorten it first.`, 'error', 5000);
+    return;
+  }
+  if (el.statusSend.hasAttribute('href')) return; // Android opens the app itself
+  e.preventDefault();
+  try {
+    if (navigator.share) await navigator.share({ text });
+    else await copyText(text, 'Status copied. Open WhatsApp, tap Status and paste it.');
+  } catch (err) {
+    if (!err || err.name !== 'AbortError') copyText(text, 'Status copied. Open WhatsApp, tap Status and paste it.');
+  }
+});
 
 function renderCard(contact, now, index) {
   const wasSent = sentSet.has(contact.phone);
@@ -843,6 +937,8 @@ el.resetBtn.addEventListener('click', () => el.confirmDialog.showModal());
 el.confirmCancel.addEventListener('click', () => el.confirmDialog.close());
 el.confirmReset.addEventListener('click', resetSent);
 el.importBtn.addEventListener('click', openImport);
+el.statusBtn.addEventListener('click', openStatus);
+el.statusClose.addEventListener('click', () => el.statusDialog.close());
 el.importCancel.addEventListener('click', () => el.importDialog.close());
 el.importFile.addEventListener('change', onImportFile);
 el.importConfirm.addEventListener('click', confirmImport);

@@ -30,6 +30,7 @@
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-status" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke-dasharray="3.5 3"/><circle cx="12" cy="12" r="3.5"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0 4 4m-4-4L8 8M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M16 8l4 4-4 4M20 12H9"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
@@ -96,6 +97,9 @@
         Daily Greetings
       </h1>
       <div class="topbar__actions">
+        <button class="icon-btn" id="statusBtn" type="button" aria-label="WhatsApp status" title="WhatsApp status">
+          <svg class="icon" aria-hidden="true"><use href="#i-status"/></svg>
+        </button>
         <button class="icon-btn" id="importBtn" type="button" aria-label="Import contacts" title="Import contacts">
           <svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>
         </button>
@@ -178,6 +182,32 @@
 </div>
 
 <div id="toasts" class="toasts" role="status" aria-live="polite" aria-label="Notifications"></div>
+
+<!-- WhatsApp status -->
+<dialog id="statusDialog" class="dialog dialog--sheet" aria-labelledby="statusTitle">
+  <div class="dialog__body">
+    <div class="sheet__head">
+      <h2 class="dialog__title" id="statusTitle">WhatsApp status</h2>
+      <button class="icon-btn sheet__close" id="statusClose" type="button" aria-label="Close">✕</button>
+    </div>
+    <div id="statusStreams" class="segmented" role="group" aria-label="Status for"></div>
+    <p class="dialog__text" id="statusApp"></p>
+    <div class="status-date">
+      <button class="icon-btn" id="statusPrev" type="button" aria-label="Previous day">‹</button>
+      <div class="status-date__label"><strong id="statusDate"></strong><span id="statusDateNote"></span></div>
+      <button class="icon-btn" id="statusNext" type="button" aria-label="Next day">›</button>
+    </div>
+    <label class="sr-only" for="statusText">Status text</label>
+    <textarea id="statusText" class="status-text" rows="9"></textarea>
+    <p class="status-count" id="statusCount"></p>
+    <p class="dialog__text" id="statusHint"></p>
+    <div class="dialog__actions">
+      <button class="btn btn--ghost" id="statusAnother" type="button">Another version</button>
+      <button class="btn btn--ghost" id="statusCopy" type="button">Copy</button>
+      <a class="btn btn--send" id="statusSend" rel="noopener noreferrer"></a>
+    </div>
+  </div>
+</dialog>
 
 <!-- Import contacts -->
 <dialog id="importDialog" class="dialog" aria-labelledby="importTitle">
