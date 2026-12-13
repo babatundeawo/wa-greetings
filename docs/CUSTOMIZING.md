@@ -42,3 +42,11 @@ By design the app signs you out whenever it closes. To remember sign-in instead,
 ## Update your screenshots
 
 Take new screenshots, name them `desktop.png` and `mobile.png`, and upload them into `public/screenshots/` (use made-up contacts). Keep the sizes written in `public/manifest.webmanifest` in step with the new images.
+
+## WhatsApp status
+
+The status button (dashed circle, top right) opens today's status. Pick **Personal**, **Techbase** or **KBI**, use the arrows to see other days, and tap **Another version** for a different wording of the same day.
+
+WhatsApp does not let any app post a status for you. On Android the green button opens WhatsApp (Personal) or WhatsApp Business (Techbase, KBI) with the text ready; choose **My status**, then **Send**. On other devices it opens the share menu instead.
+
+The wording lives in `src/status.js`: the personal lines are in `FAITH`, `MOTIVATION` and `EXTRA_SPECIALS`, and each business has its own `hooks` (by weekday), `spotlights` and `ctas` inside `BRANDS`. Business details such as the web addresses and KBI's phone number are in the `ctas` lists. Special days (Christmas, Easter and so on) come from the same list as your greetings, plus Palm Sunday, Mothering Sunday, Father's Day, Children's Day and Pentecost. Keep each line short: a status can hold 700 characters.

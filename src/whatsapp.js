@@ -18,3 +18,14 @@ export function waLink(phone, message, app = 'regular', userAgent = navigator.us
   const { pkg } = APPS[app] || APPS.regular;
   return `intent://send/?phone=${phone}&text=${text}#Intent;scheme=whatsapp;package=${pkg};end`;
 }
+
+/**
+ * A link that opens WhatsApp (or WhatsApp Business) with a status ready to post.
+ * WhatsApp lists "My status" among the places to send it. Only Android can pick
+ * the app; elsewhere this returns null and the share menu is used instead.
+ */
+export function statusLink(text, app = 'regular', userAgent = navigator.userAgent) {
+  if (!canChooseApp(userAgent)) return null;
+  const { pkg } = APPS[app] || APPS.regular;
+  return `intent:#Intent;action=android.intent.action.SEND;type=text/plain;package=${pkg};S.android.intent.extra.TEXT=${encodeURIComponent(text)};end`;
+}

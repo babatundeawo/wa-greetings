@@ -338,3 +338,21 @@
 /* WhatsApp or WhatsApp Business, chosen per contact */
 .segmented--app { grid-template-columns: repeat(2, 1fr); }
 .app-note { color: var(--text-muted); font-size: var(--step--1); }
+
+/* WhatsApp status */
+.status-date { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.status-date .icon-btn { font-size: 1.5rem; line-height: 1; background: var(--surface-2); border-radius: 50%; }
+.status-date .icon-btn:disabled { opacity: 0.35; pointer-events: none; }
+.status-date__label { display: grid; text-align: center; }
+.status-date__label span { color: var(--text-muted); font-size: var(--step--1); min-height: 1.2em; }
+.status-text {
+  display: block; width: 100%; min-height: 9rem; max-height: 40dvh; flex: 1 1 auto;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line); border-radius: var(--radius-md);
+  background: var(--bubble); color: var(--text); line-height: 1.5; resize: none;
+}
+.status-text:focus-visible { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 30%, transparent); }
+.status-count { margin-top: calc(var(--space-2) * -1); text-align: right; color: var(--text-muted); font-size: var(--step--1); font-variant-numeric: tabular-nums; }
+.status-count.is-over { color: var(--error); font-weight: 700; }
+.dialog--sheet .dialog__actions .btn--send { flex: 1; min-width: 9rem; }
+.dialog--sheet #statusDialog .dialog__actions, #statusDialog .dialog__actions { flex-wrap: wrap; }

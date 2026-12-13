@@ -14,6 +14,7 @@ A private WhatsApp greeting assistant. Each day it writes warm, prayerful messag
 
 - Writes four-paragraph messages (greeting, the day with thanks to God, a prayer in Jesus' name, and a reminder of God's love and hope) for every contact, day and time of day. Each paragraph is assembled from many sentences, so two people getting the same message is extremely unlikely.
 - Lets you choose WhatsApp or WhatsApp Business for each contact (Android).
+- Writes a different WhatsApp status for every day: Personal (faith, encouragement and special days, to 31 December 2027), Techbase and KBI Schools (for WhatsApp Business). Open it with the status button at the top. Statuses stay under WhatsApp's 700-character limit.
 - Has a theme for each weekday, for the first of the month, and for special days: Good Friday, Easter, New Year, Christmas Eve, Christmas, Boxing Day, the last day of the year, Independence Day, Workers' Day and Democracy Day.
 - Matches the wording to the time of day and, now and then, to the season (harmattan, heat, rains). The sky above today's date follows the real hour too.
 - Sends through WhatsApp click-to-chat in one tap. Each card stays compact: the message is folded away, and the eye button opens it to preview or edit. You can also copy it.

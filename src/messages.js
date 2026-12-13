@@ -1248,7 +1248,7 @@ const FIXED_SPECIALS = {
 };
 
 /** Easter Sunday for a year (Anonymous Gregorian algorithm). */
-function easterSunday(year) {
+export function easterSunday(year) {
   const a = year % 19;
   const b = Math.floor(year / 100);
   const c = year % 100;
@@ -1291,6 +1291,11 @@ function mergeThemes(primary, secondary) {
 }
 
 /** The theme that applies on a date, with its short name. */
+/** The theme (wish, reflections, prayers) for a date. `general` is false on special days. */
+export function dayTheme(date) {
+  return themeFor(date);
+}
+
 function themeFor(date) {
   const key = specialKey(date);
   const isFirst = date.getDate() === 1;
