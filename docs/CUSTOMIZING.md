@@ -8,7 +8,7 @@ Open `src/messages.js`. Everything is a list of lines. Add a new one by copying 
 
 Every message has four paragraphs, and the lists are grouped the same way, from the top of the file:
 
-1. Salutation: `OPENERS`, `OPENER_ICONS`, `CHECKINS`, `SEASON_LINES`.
+1. Salutation: `OPENERS`, `OPENER_ICONS`.
 2. The day: `DAY_LEADS`, `SPECIAL_LEADS`, `MONTH_NOTES`, `THANKS`, plus the reflections in `GENERAL_REFLECTIONS`, `THEMES` (0 is Sunday), `NEW_MONTH_THEME` and `SPECIALS`.
 3. Prayer: `PRAYER_OPENINGS`, the prayers inside each theme, `TIME_PRAYERS`, `REQUEST_FRAMES`, `PRAYER_REQUESTS` and `AMENS`. Each request must start with a verb (for example "keep us safe"), and every line in `AMENS` should mention Jesus' name.
 4. Love and hope: `LOVE_LINES`, `HOPE_LINES`, `WELL_WISHES`, `CLOSERS`.

@@ -4,7 +4,7 @@
  * Every message is a prayerful note written from a Nigerian point of view, in
  * four paragraphs:
  *
- *   1. salutation: a greeting and a kind word about how the person is
+ *   1. salutation: a short greeting
  *   2. the day: something about this day of the week and time of day, with
  *      thanks to God for the gift of it
  *   3. a prayer, always ending in Jesus' name
@@ -76,92 +76,6 @@ const OPENER_ICONS = {
   afternoon: ["", "", "🌤️", "☀️", "🌻", "🌼"],
   evening: ["", "", "🌙", "🌆", "🌇", "✨"],
 };
-
-// A kind word about how the person is.
-const CHECKINS = {
-  morning: [
-    "Trust you slept well.",
-    "Hope you woke up refreshed.",
-    "Hope you had a restful night.",
-    "I hope your morning is off to a gentle start.",
-    "Hope you are ready for the day ahead.",
-    "Trust you woke up in good health.",
-    "I trust the night was peaceful for you and yours.",
-    "Hope you rose with a light heart.",
-    "I hope you and everyone at home woke up well.",
-    "Trust the new day has met you in good spirits.",
-    "Hope your body feels rested and your mind feels calm.",
-    "I pray you are doing well this morning.",
-    "Hope all is well with you and your loved ones.",
-    "I trust you are keeping strong and well.",
-    "Hope you slept soundly and woke with a smile.",
-    "I just wanted to know that you are doing fine.",
-    "Trust everyone around you is in good health.",
-    "Hope today finds you well in every way.",
-  ],
-  afternoon: [
-    "Hope your day is going well so far.",
-    "Trust the day has been kind to you.",
-    "Hope you have found a moment to breathe today.",
-    "I hope the afternoon is treating you gently.",
-    "Hope you have eaten and are taking care of yourself.",
-    "Trust all is well with you this afternoon.",
-    "I hope you and yours are doing fine.",
-    "Hope the day has brought you something to smile about.",
-    "I trust you are keeping strong in the middle of it all.",
-    "Hope you are not working yourself too hard today.",
-    "I pray you are doing well wherever this finds you.",
-    "Trust everyone at home is in good health.",
-    "Hope things are moving smoothly for you today.",
-    "I trust your spirit is still high and your body still strong.",
-    "Hope you are enjoying some peace today.",
-    "I just wanted to know how you are getting on.",
-    "Hope all is calm on your side.",
-    "I trust you are keeping well.",
-  ],
-  evening: [
-    "Hope the day treated you kindly.",
-    "Trust you got home safe and sound.",
-    "Hope you have had a good day.",
-    "I hope you are winding down and getting some rest.",
-    "Trust you have had something good to eat.",
-    "Hope the evening finds you well and at peace.",
-    "I trust you and yours are doing fine.",
-    "Hope the day ended well for you.",
-    "I hope you can now put your feet up a little.",
-    "Trust everyone at home is safe and well.",
-    "Hope you are not too tired after the day.",
-    "I pray you are doing well this evening.",
-    "I trust today gave you at least one reason to smile.",
-    "Hope your evening is calm and comfortable.",
-    "I just wanted to know that you are all right.",
-    "Hope all is well with you and your household.",
-    "I trust you are keeping strong and cheerful.",
-    "Hope you are finding some quiet time tonight.",
-  ],
-};
-
-// An optional line about the weather or season. Keyed by month (0 = January).
-const SEASON_LINES = {
-  dry: [
-    "The harmattan is around, so keep warm, drink enough water and take care of your skin and chest.",
-    "With the dust and dry air of the harmattan, please look after your health.",
-    "Cold mornings and dusty afternoons call for extra care. Stay warm and well hydrated.",
-    "If you are heading out in the harmattan haze, please drive and walk with extra care.",
-  ],
-  hot: [
-    "The heat is intense these days, so drink plenty of water and rest when you can.",
-    "It is really hot out there. Please stay hydrated and take it easy.",
-    "With this heat, wear something light and find some shade when you can.",
-  ],
-  rain: [
-    "With the rains around, may we stay safe, dry and well.",
-    "As the rain falls, may it wash away every worry and water every good seed we have sown.",
-    "If you are out in the rain today, please travel with care and watch out for floods.",
-    "The rains are here. May they bring us fresh hope and not trouble.",
-  ],
-};
-const SEASON_BY_MONTH = ['dry', 'dry', 'hot', 'rain', 'rain', 'rain', 'rain', 'rain', 'rain', 'rain', 'dry', 'dry'];
 
 // ------------------------------------------------------- 2. The day
 // Where we are in the week (0 = Sunday).
@@ -1366,10 +1280,7 @@ export function greetingFor(contact, viewDate, now = new Date()) {
 
   // 1. Salutation
   const icon = from(OPENER_ICONS[tod], 'icon');
-  const season = chance(25, `${seed}|useseason`)
-    ? from(SEASON_LINES[SEASON_BY_MONTH[viewDate.getMonth()]], 'season')
-    : '';
-  const salutation = join([icon, from(OPENERS, 'opener'), from(CHECKINS[tod], 'checkin'), season]);
+  const salutation = join([icon, from(OPENERS, 'opener')]);
 
   // 2. The day, and thanks to God for it
   const lead = from(theme.general ? DAY_LEADS[viewDate.getDay()] : SPECIAL_LEADS, 'lead');
