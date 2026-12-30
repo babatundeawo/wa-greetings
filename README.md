@@ -1,10 +1,10 @@
 # Daily Greetings
 
-A private WhatsApp greeting assistant. Each day it writes warm, prayerful messages that fit the day of the week and the time of day. You tap one button and WhatsApp opens ready to send, without having to read the message first (open Preview if you want to read or edit it). It keeps track of who you have already greeted.
+A private WhatsApp greeting assistant. Each day it writes short, respectful greetings and prayers that fit the day of the week and the time of day. You tap one button and WhatsApp opens ready to send, without having to read the message first (open Preview if you want to read or edit it). It keeps track of who you have already greeted.
 
 **Live site:** https://babatundeawo.github.io/wa-greetings/ (sign-in required)
 
-![Today's sky, progress and contact list on desktop](public/screenshots/desktop.png)
+![Today's summary, progress and contact list on desktop](public/screenshots/desktop.png)
 
 <img src="public/screenshots/mobile.png" alt="The same screen on a phone, in dark theme at night" width="260">
 
@@ -12,11 +12,13 @@ A private WhatsApp greeting assistant. Each day it writes warm, prayerful messag
 
 ## What it does
 
-- Writes four-paragraph messages (greeting, the day with thanks to God, a prayer in Jesus' name, and a reminder of God's love and hope) for every contact, day and time of day. Each paragraph is assembled from many sentences, so two people getting the same message is extremely unlikely.
-- Lets you choose WhatsApp or WhatsApp Business for each contact (Android).
-- Writes a different WhatsApp status for every day: Personal (faith, encouragement and special days, to 31 December 2027), Techbase and KBI Schools (for WhatsApp Business). Open it with the status button at the top. Statuses stay under WhatsApp's 700-character limit.
-- Has a theme for each weekday, for the first of the month, and for special days: Good Friday, Easter, New Year, Christmas Eve, Christmas, Boxing Day, the last day of the year, Independence Day, Workers' Day and Democracy Day.
-- Matches the wording to the time of day. The sky above today's date follows the real hour too.
+- Writes short, respectful messages in four small paragraphs: a warm greeting with no "sir" or "ma", the day with thanks to God, a short prayer, and a reminder of God's love and hope. The prayers say "God" and "Amen", so they suit Christian and Muslim contacts alike. Greeting and prayer use WhatsApp formatting (bold and italics), and your name is signed at the end.
+- Builds each message from many sentences, so two people getting the same message is extremely unlikely.
+- Has one switch for the app everyone uses (WhatsApp or WhatsApp Business), and a small switch on each card to make an exception (Android).
+- Follows 2027: the January and February elections, Ramadan and the Eid days, exam season, school resumption, Easter, Christmas and the national days, plus a theme for each weekday and the first of the month. Islamic dates are approximate.
+- Matches the wording to the time of day.
+- Gives every phone number its own card, so a person with two numbers appears twice and each number is tracked separately.
+- Moves a contact to Sent the moment you tap Send, with an Undo button, and keeps a history of every message, with the date and the app used. Open the clock button on a card for that number's history, or the list button at the top for recent activity.
 - Sends through WhatsApp click-to-chat in one tap. Each card stays compact: the message is folded away, and the eye button opens it to preview or edit. You can also copy it.
 - Tracks who has been greeted, with Pending, Sent and All views, label filters, search, and one-tap reset.
 - Imports a Google Contacts CSV and shows what will change before saving.

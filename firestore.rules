@@ -27,6 +27,22 @@ service cloud.firestore {
       allow delete: if isOwner();
     }
 
+    match /sendLog/{id} {
+      allow read: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['phone', 'name', 'app', 'message', 'at'])
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() <= 20
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 200
+        && request.resource.data.app in ['regular', 'business']
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 4000
+        && request.resource.data.at is timestamp;
+      allow update: if false;
+      allow delete: if isOwner();
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

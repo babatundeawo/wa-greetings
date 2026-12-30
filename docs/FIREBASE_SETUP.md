@@ -28,6 +28,8 @@ The rules say only you may read or write.
 3. Firebase Console > **Firestore Database** > **Rules** tab. Select everything in the editor, paste the text you copied, and click **Publish**.
 4. Commit the same change on GitHub so the file in the repository matches.
 
+**Updating later:** the rules file changes when the app gains features. The message history needs the `sendLog` rules. If the app says it could not save a send, open `firestore.rules` on GitHub, copy the whole text, and paste it into Firestore Database > **Rules** over the old text, then click **Publish**. Your User UID is already in the file in this repository.
+
 Test it: sign in and check the contacts load. They should. To confirm the lock works, the **Rules Playground** in the same tab lets you simulate a read as a different user. It should be denied.
 
 ## Part 4: Add App Check (optional, free, recommended)
