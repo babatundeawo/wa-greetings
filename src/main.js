@@ -3,20 +3,22 @@
  *
  * Data lives in Firestore behind sign-in:
  *   contactBook/part-NNN   the contact list, split into parts of PART_SIZE
- *   rotation/state         { sentPhones: [...] }  primary numbers already greeted
- *                          { businessPhones: [...] }  contacts messaged from WhatsApp Business
+ *   rotation/state         { sentPhones: [...] }  numbers already greeted
+ *                          { defaultApp: 'regular' | 'business' }  app used for everyone
+ *                          { businessPhones, regularPhones }  numbers that differ from the default
+ *                          { lastSent: { number: time } }  when each number was last messaged
+ *   sendLog/{id}           one entry per message sent: number, name, app, text, time
  *
  * All text from contacts is written with textContent, never innerHTML.
  */
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import {
-  arrayRemove, arrayUnion, collection, doc, getDoc, getDocs, orderBy, query,
-  serverTimestamp, setDoc, writeBatch,
+  arrayRemove, arrayUnion, collection, deleteField, doc, getDoc, getDocs, limit, orderBy, query,
+  serverTimestamp, setDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { auth, db, projectId } from './firebase.js';
 import { greetingFor, themeNameFor, timeOfDay } from './messages.js';
-import { APPS, canChooseApp, statusLink, waLink } from './whatsapp.js';
-import { PERSONAL_END, STATUS_LIMIT, STREAMS, statusFor } from './status.js';
+import { APPS, canChooseApp, waLink } from './whatsapp.js';
 import { diffContacts, readContactsFile } from './importer.js';
 import { registerServiceWorker, setupInstall } from './pwa.js';
 
@@ -27,6 +29,7 @@ const PART_SIZE = 800; // contacts per Firestore document, well under the 1 MB l
 const THEME_KEY = 'dg-theme';
 const STATE_REF = doc(db, 'rotation', 'state');
 const BOOK = collection(db, 'contactBook');
+const LOG = collection(db, 'sendLog');
 
 // Older versions kept a copy of the contact list in this browser. Remove it.
 function purgeLegacyDeviceCache() {
@@ -35,9 +38,13 @@ function purgeLegacyDeviceCache() {
 purgeLegacyDeviceCache();
 
 // ----------------------------------------------------------------- State
-let contacts = [];
+let rawContacts = []; // as imported: one entry per person, with all their numbers
+let contacts = [];    // one entry per number, so each number is greeted and tracked on its own
 let sentSet = new Set();
-let businessSet = new Set(); // primary numbers messaged from WhatsApp Business
+let businessSet = new Set(); // numbers that use WhatsApp Business although the default is WhatsApp
+let regularSet = new Set();  // numbers that use WhatsApp although the default is Business
+let defaultApp = 'regular';
+let lastSent = {};           // number -> time of the last send, in milliseconds
 let labelCounts = [];
 let loadError = null;
 let loaded = false;
@@ -67,16 +74,12 @@ const el = {
   togglePassword: $('togglePassword'), authOffline: $('authOffline'),
   app: $('app'), topbar: $('topbar'), offline: $('offline'),
   list: $('list'), search: $('searchInput'), labelFilters: $('labelFilters'), tabs: $('viewTabs'),
-  sky: $('sky'), skyBody: $('skyBody'),
-  todayGreeting: $('todayGreeting'), todayDay: $('todayDay'), todayTheme: $('todayTheme'),
+  todayGreeting: $('todayGreeting'), todayDate: $('todayDate'), todayDay: $('todayDay'), todayTheme: $('todayTheme'),
   progressBar: $('progressBar'), progressFill: $('progressFill'),
-  progressSent: $('progressSent'), progressPending: $('progressPending'),
+  statSent: $('statSent'), statPending: $('statPending'), statTotal: $('statTotal'),
+  defaultApp: $('defaultApp'), activityBtn: $('activityBtn'),
   savebar: $('savebar'), savebarText: $('savebarText'), saveBtn: $('saveBtn'), discardBtn: $('discardBtn'),
   toasts: $('toasts'), toTop: $('toTop'),
-  statusBtn: $('statusBtn'), statusDialog: $('statusDialog'), statusClose: $('statusClose'),
-  statusStreams: $('statusStreams'), statusApp: $('statusApp'), statusPrev: $('statusPrev'), statusNext: $('statusNext'),
-  statusDate: $('statusDate'), statusDateNote: $('statusDateNote'), statusText: $('statusText'), statusCount: $('statusCount'),
-  statusHint: $('statusHint'), statusAnother: $('statusAnother'), statusCopy: $('statusCopy'), statusSend: $('statusSend'),
   themeBtn: $('themeBtn'), signOutBtn: $('signOutBtn'), importBtn: $('importBtn'), resetBtn: $('resetSentBtn'),
   importDialog: $('importDialog'), importFile: $('importFile'), importPreview: $('importPreview'),
   importError: $('importError'), importConfirm: $('importConfirm'), importCancel: $('importCancel'),
@@ -114,10 +117,16 @@ function icon(name) {
   return svg;
 }
 
-function toast(message, kind = 'info', ms = 3600) {
-  const node = h('div', { class: `toast toast--${kind}`, text: message });
+function toast(message, kind = 'info', ms = 3600, action = null) {
+  const node = h('div', { class: `toast toast--${kind}${action ? ' toast--action' : ''}` }, h('span', { text: message }));
+  if (action) {
+    node.append(h('button', {
+      type: 'button', class: 'toast__btn', text: action.label,
+      onclick: () => { node.remove(); action.run(); },
+    }));
+  }
   el.toasts.append(node);
-  setTimeout(() => node.remove(), ms);
+  setTimeout(() => node.remove(), action ? Math.max(ms, 7000) : ms);
 }
 
 function describeError(err) {
@@ -137,20 +146,59 @@ function describeError(err) {
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
 // ------------------------------------------------------------------ Data
+/** One entry per phone number. A person with two numbers becomes two entries. */
+function expandContacts(list) {
+  const seen = new Set();
+  const out = [];
+  for (const c of list) {
+    const numbers = [...new Set([c.phone, ...(c.phones || [])].filter(Boolean))];
+    numbers.forEach((number, i) => {
+      if (seen.has(number)) return;
+      seen.add(number);
+      out.push({ name: c.name, phone: number, labels: c.labels || [], slot: i + 1, of: numbers.length });
+    });
+  }
+  return out;
+}
+
 async function loadState() {
   const snap = await getDoc(STATE_REF);
   const data = snap.exists() ? snap.data() : {};
   const sent = new Set(data.sentPhones || []);
   (data.ignoredPhones || []).forEach((p) => sent.add(p)); // older "ignored" status counts as sent
-  return { sent, business: new Set(data.businessPhones || []) };
+  return {
+    sent,
+    business: new Set(data.businessPhones || []),
+    regular: new Set(data.regularPhones || []),
+    defaultApp: data.defaultApp === 'business' ? 'business' : 'regular',
+    lastSent: data.lastSent && typeof data.lastSent === 'object' ? data.lastSent : {},
+  };
 }
 
-// The database rules require sentPhones to be a list, so this write also touches it.
+/** The app a number uses: its own choice if it has one, otherwise the default. */
+function appFor(phone) {
+  if (regularSet.has(phone)) return 'regular';
+  if (businessSet.has(phone)) return 'business';
+  return defaultApp;
+}
+
+// The database rules require sentPhones to be a list, so every write here also touches it.
 // Removing a value that is never there leaves the list as it is (or creates it empty).
-async function writeApp(phone, app) {
+async function writeAppFor(phone, app) {
+  const business = app === 'business';
   await setDoc(STATE_REF, {
     sentPhones: arrayRemove('-'),
-    businessPhones: app === 'business' ? arrayUnion(phone) : arrayRemove(phone),
+    businessPhones: business && defaultApp !== 'business' ? arrayUnion(phone) : arrayRemove(phone),
+    regularPhones: !business && defaultApp !== 'regular' ? arrayUnion(phone) : arrayRemove(phone),
+  }, { merge: true });
+}
+
+async function writeAppState(state) {
+  await setDoc(STATE_REF, {
+    sentPhones: arrayRemove('-'),
+    defaultApp: state.defaultApp,
+    businessPhones: [...state.business],
+    regularPhones: [...state.regular],
   }, { merge: true });
 }
 
@@ -162,6 +210,26 @@ async function loadContacts() {
 async function writeSent(add, remove) {
   if (add.length) await setDoc(STATE_REF, { sentPhones: arrayUnion(...add) }, { merge: true });
   if (remove.length) await setDoc(STATE_REF, { sentPhones: arrayRemove(...remove) }, { merge: true });
+}
+
+/** Saves a send in the history and marks the number as sent, in one go. */
+function writeSend(logRef, contact, message, app, at) {
+  const batch = writeBatch(db);
+  batch.set(logRef, {
+    phone: contact.phone, name: contact.name, app, message, at: serverTimestamp(),
+  });
+  batch.set(STATE_REF, { sentPhones: arrayUnion(contact.phone), lastSent: { [contact.phone]: at } }, { merge: true });
+  return batch.commit();
+}
+
+function writeUndoSend(logRef, phone, wasSent, previous) {
+  const batch = writeBatch(db);
+  batch.delete(logRef);
+  batch.set(STATE_REF, {
+    sentPhones: wasSent ? arrayRemove('-') : arrayRemove(phone),
+    lastSent: { [phone]: previous === undefined ? deleteField() : previous },
+  }, { merge: true });
+  return batch.commit();
 }
 
 async function saveContacts(list) {
@@ -187,16 +255,24 @@ function buildLabelCounts() {
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 }
 
+function setContacts(list) {
+  rawContacts = list;
+  contacts = expandContacts(list);
+  buildLabelCounts();
+}
+
 async function loadAll() {
   loadError = null;
   loaded = false;
   renderList();
   try {
     const [list, state] = await Promise.all([loadContacts(), loadState()]);
-    contacts = list;
+    setContacts(list);
     sentSet = state.sent;
     businessSet = state.business;
-    buildLabelCounts();
+    regularSet = state.regular;
+    defaultApp = state.defaultApp;
+    lastSent = state.lastSent;
     loaded = true;
   } catch (err) {
     loadError = describeError(err);
@@ -213,44 +289,24 @@ function matches(contact) {
 }
 
 function viewList() {
-  return contacts.filter((c) => {
+  const list = contacts.filter((c) => {
     const sent = sentSet.has(c.phone);
     if (viewMode === 'pending' && sent) return false;
     if (viewMode === 'sent' && !sent) return false;
     return matches(c);
   });
+  if (viewMode === 'sent') list.sort((a, b) => (lastSent[b.phone] || 0) - (lastSent[a.phone] || 0));
+  return list;
 }
 
-// ------------------------------------------------------------------- Sky
-/** Where the sun or moon sits for a given time, and which colour band the sky is in. */
-function skyFor(now) {
-  const t = now.getHours() + now.getMinutes() / 60;
-  let band = 'night';
-  if (t >= 5 && t < 7.5) band = 'dawn';
-  else if (t >= 7.5 && t < 12) band = 'morning';
-  else if (t >= 12 && t < 17) band = 'afternoon';
-  else if (t >= 17 && t < 19.5) band = 'dusk';
-
-  const isDay = t >= 5.5 && t < 19;
-  const f = isDay ? (t - 5.5) / 13.5 : (((t - 19 + 24) % 24) / 10.5);
-  const x = 10 + f * 80;                              // percent across
-  const y = 74 - Math.sin(Math.PI * Math.min(Math.max(f, 0), 1)) * 56; // percent down
-  return { band, body: isDay ? 'sun' : 'moon', x, y };
+// -------------------------------------------------------------- Greeting
+function greetingWord(now) {
+  const t = timeOfDay(now);
+  return `Good ${t}`;
 }
 
-function greetingWord(band) {
-  if (band === 'dawn' || band === 'morning') return 'Good morning';
-  if (band === 'afternoon') return 'Good afternoon';
-  return 'Good evening';
-}
-
-function renderSky(now) {
-  const s = skyFor(now);
-  el.sky.dataset.band = s.band;
-  el.sky.dataset.body = s.body;
-  el.skyBody.style.left = `${s.x.toFixed(1)}%`;
-  el.skyBody.style.top = `${s.y.toFixed(1)}%`;
-  el.todayGreeting.textContent = greetingWord(s.band);
+function renderGreeting(now) {
+  el.todayGreeting.textContent = greetingWord(now);
 }
 
 // ------------------------------------------------------------- Rendering
@@ -258,6 +314,7 @@ function renderAll() {
   renderToday();
   renderProgress();
   renderLabelFilters();
+  renderDefaultApp();
   renderTabs();
   renderList();
   renderSavebar();
@@ -267,13 +324,10 @@ function renderToday() {
   const now = new Date();
   renderedDay = dayKey(now);
   renderedTime = timeOfDay(now);
-  renderSky(now);
+  renderGreeting(now);
+  el.todayDate.textContent = now.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   el.todayDay.textContent = now.toLocaleDateString(undefined, { weekday: 'long' });
-  el.todayTheme.replaceChildren(
-    'Theme today: ',
-    h('strong', { text: themeNameFor(now) }),
-    ` · ${now.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`,
-  );
+  el.todayTheme.replaceChildren('Today: ', h('strong', { text: themeNameFor(now) }));
 }
 
 function renderProgress() {
@@ -282,8 +336,9 @@ function renderProgress() {
   const pct = total ? Math.round((sent / total) * 100) : 0;
   el.progressFill.style.setProperty('--p', `${pct}%`);
   el.progressBar.setAttribute('aria-valuenow', String(pct));
-  el.progressSent.textContent = `${sent} sent`;
-  el.progressPending.textContent = `${total - sent} pending of ${total}`;
+  el.statSent.textContent = String(sent);
+  el.statPending.textContent = String(total - sent);
+  el.statTotal.textContent = String(total);
 }
 
 function renderTabs() {
@@ -333,7 +388,10 @@ function renderLabelFilters() {
             next.delete(label);
             applyLabelFilter(next);
           },
-        }, h('span', { text: label }), h('span', { 'aria-hidden': 'true', text: '✕' }))))) 
+        }, h('span', { text: label }), h('span', { 'aria-hidden': 'true', text: '✕' })))).concat(
+        h('li', {}, h('button', {
+          type: 'button', class: 'chip chip--clear', text: 'Clear all', onclick: () => applyLabelFilter(new Set()),
+        }))))
     : null;
 
   el.labelFilters.replaceChildren(...[opener, active].filter(Boolean));
@@ -363,17 +421,25 @@ function openGroups() {
       if (draft.has(label)) draft.delete(label); else draft.add(label);
       tag.setAttribute('aria-pressed', String(draft.has(label)));
       sync();
+      applyLive();
     });
     return tag;
   });
 
   const list = h('div', { class: 'sheet__list', role: 'group', 'aria-label': 'Groups' }, items);
 
+  // The list behind the sheet follows each tap, so nothing waits for a button.
+  let liveTimer = null;
+  function applyLive() {
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(() => applyLabelFilter(draft), 120);
+  }
+
   function sync() {
     const n = draft.size
       ? contacts.filter((c) => (c.labels || []).some((l) => draft.has(l))).length
       : contacts.length;
-    apply.textContent = draft.size ? `Show ${n} contact${n === 1 ? '' : 's'}` : 'Show all contacts';
+    apply.textContent = draft.size ? `Done · ${n} contact${n === 1 ? '' : 's'}` : 'Done · all contacts';
     clear.disabled = draft.size === 0;
   }
 
@@ -392,9 +458,10 @@ function openGroups() {
     draft.clear();
     items.forEach((tag) => tag.setAttribute('aria-pressed', 'false'));
     sync();
+    applyLive();
   });
   close.addEventListener('click', () => dialog.close());
-  apply.addEventListener('click', () => { applyLabelFilter(draft); dialog.close(); });
+  apply.addEventListener('click', () => { clearTimeout(liveTimer); applyLabelFilter(draft); dialog.close(); });
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
   dialog.addEventListener('close', () => dialog.remove());
 
@@ -402,7 +469,7 @@ function openGroups() {
     h('div', { class: 'sheet__head' },
       h('h2', { class: 'dialog__title', id: 'groupsTitle', text: 'Choose groups' }), close),
     labelCounts.length
-      ? h('p', { class: 'dialog__text', text: 'Tap groups to select them. You can pick more than one.' })
+      ? h('p', { class: 'dialog__text', text: 'Tap to select. The list updates behind this sheet as you choose.' })
       : h('p', { class: 'dropdown__empty', text: 'No groups found in your contacts.' }),
     labelCounts.length ? search : null,
     labelCounts.length ? list : null,
@@ -431,110 +498,161 @@ function autosize(textarea) {
   textarea.style.height = `${textarea.scrollHeight + 2}px`;
 }
 
-async function copyText(text, done = 'Message copied') {
+async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
-    toast(done, 'success', 2400);
+    toast('Message copied', 'success', 2400);
   } catch (e) {
     toast('Could not copy. Open Preview, then press and hold the message to select and copy it.', 'error', 5000);
   }
 }
 
-// ------------------------------------------------------ WhatsApp status
-// Statuses cannot be posted by an app, so this opens WhatsApp (or WhatsApp Business)
-// with today's text ready and you tap "My status" there.
-const status = { stream: 'personal', date: new Date(), variant: 0, built: false };
-const statusEdits = new Map();
-const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const addDay = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-const statusKey = () => `${status.stream}|${dayKey(status.date)}|${status.variant}`;
-const currentStatus = () => statusEdits.get(statusKey()) ?? statusFor(status.stream, status.date, status.variant);
+// ------------------------------------------------------------ Dates, names
+function whenText(ms) {
+  const d = new Date(ms);
+  const now = new Date();
+  const diff = now - d;
+  if (diff < 60000) return 'just now';
+  if (diff < 3600000) return `${Math.floor(diff / 60000)} min ago`;
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  if (dayKey(d) === dayKey(now)) return `today, ${time}`;
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (dayKey(d) === dayKey(yesterday)) return `yesterday, ${time}`;
+  const days = Math.floor(diff / 86400000);
+  if (days < 7) return `${days} days ago`;
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+}
 
-function openStatus() {
+function fullDate(ms) {
+  return new Date(ms).toLocaleString(undefined, {
+    weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
+  });
+}
+
+function initials(name) {
+  const letters = String(name).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => Array.from(w)[0]);
+  const text = letters.join('').toUpperCase();
+  return /[\p{L}\p{N}]/u.test(text) ? text : '#';
+}
+
+function hueFor(name) {
+  let n = 0;
+  for (const ch of String(name)) n = (n * 31 + ch.codePointAt(0)) % 360;
+  return n;
+}
+
+function lastSentText(phone) {
+  if (lastSent[phone]) return `Last sent ${whenText(lastSent[phone])}`;
+  return sentSet.has(phone) ? 'Marked as sent' : 'Not sent yet';
+}
+
+// ------------------------------------------------------------- Send from
+const APP_LABELS = { regular: 'WhatsApp', business: 'WhatsApp Business' };
+
+function renderDefaultApp() {
+  el.defaultApp.replaceChildren(...Object.entries(APP_LABELS).map(([key, label]) => h('button', {
+    type: 'button', 'aria-pressed': String(defaultApp === key), text: label, onclick: () => setDefaultApp(key),
+  })));
+}
+
+/** Changes the app for everyone at once and clears the per-contact choices. */
+async function setDefaultApp(next) {
+  if (next === defaultApp) return;
+  const before = { defaultApp, business: new Set(businessSet), regular: new Set(regularSet) };
+  defaultApp = next;
+  businessSet = new Set();
+  regularSet = new Set();
+  renderDefaultApp();
+  renderList();
+  const restore = async () => {
+    ({ defaultApp } = before);
+    businessSet = before.business;
+    regularSet = before.regular;
+    renderDefaultApp();
+    renderList();
+    try { await writeAppState(before); } catch (err) { toast(describeError(err), 'error', 5000); }
+  };
   try {
-    const saved = localStorage.getItem('dg-status-stream');
-    if (STREAMS[saved]) status.stream = saved;
-  } catch (e) { /* storage unavailable */ }
-  status.date = startOfDay(new Date());
-  status.variant = 0;
-  if (!status.built) {
-    status.built = true;
-    Object.entries(STREAMS).forEach(([key, { label }]) => el.statusStreams.append(h('button', {
-      type: 'button', 'data-stream': key, text: label,
-      onclick: () => {
-        status.stream = key;
-        status.variant = 0;
-        try { localStorage.setItem('dg-status-stream', key); } catch (e) { /* storage unavailable */ }
-        renderStatus();
-      },
-    })));
+    await writeAppState({ defaultApp, business: businessSet, regular: regularSet });
+    toast(`Everyone now sends from ${APP_LABELS[next]}.`, 'success', 4000, { label: 'Undo', run: restore });
+  } catch (err) {
+    defaultApp = before.defaultApp;
+    businessSet = before.business;
+    regularSet = before.regular;
+    renderDefaultApp();
+    renderList();
+    toast('Could not save that choice. Check your connection and try again.', 'error', 5000);
   }
-  renderStatus();
-  el.statusDialog.showModal();
 }
 
-function renderStatus() {
-  const { stream, date } = status;
-  const { appName, app } = STREAMS[stream];
-  const today = startOfDay(new Date());
-  const days = Math.round((date - today) / 86400000);
-  const text = currentStatus();
-
-  el.statusStreams.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.stream === stream)));
-  el.statusApp.textContent = `Post from ${appName}.`;
-  el.statusDate.textContent = date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  el.statusDateNote.textContent = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
-  el.statusPrev.disabled = days <= 0;
-  el.statusNext.disabled = stream === 'personal' && date >= PERSONAL_END;
-  el.statusText.value = text;
-  updateStatusLink(app);
-
-  const android = canChooseApp();
-  el.statusHint.textContent = android
-    ? `Tap the green button. ${appName} opens with the text ready: choose My status, then Send.`
-    : 'Tap the green button and choose WhatsApp or WhatsApp Business from the share menu, then My status.';
+// --------------------------------------------------------------- History
+function historyDialog(title, subtitle) {
+  const dialog = h('dialog', { class: 'dialog dialog--sheet', 'aria-label': title });
+  const close = h('button', { type: 'button', class: 'icon-btn sheet__close', 'aria-label': 'Close', text: '✕' });
+  const body = h('div', { class: 'sheet__list log', role: 'list' }, h('p', { class: 'dropdown__empty', text: 'Loading…' }));
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+  dialog.addEventListener('close', () => dialog.remove());
+  dialog.append(h('div', { class: 'dialog__body' },
+    h('div', { class: 'sheet__head' }, h('h2', { class: 'dialog__title', text: title }), close),
+    subtitle ? h('p', { class: 'dialog__text', text: subtitle }) : null,
+    body));
+  document.body.append(dialog);
+  dialog.showModal();
+  return body;
 }
 
-function updateStatusLink(app = STREAMS[status.stream].app) {
-  const text = el.statusText.value;
-  el.statusCount.textContent = `${text.length} / ${STATUS_LIMIT}`;
-  el.statusCount.classList.toggle('is-over', text.length > STATUS_LIMIT);
-  const link = statusLink(text, app);
-  if (link) el.statusSend.setAttribute('href', link); else el.statusSend.removeAttribute('href');
-  el.statusSend.replaceChildren(icon('send'), document.createTextNode(canChooseApp() ? `Open ${STREAMS[status.stream].appName}` : 'Share status'));
-}
-
-el.statusText.addEventListener('input', () => {
-  statusEdits.set(statusKey(), el.statusText.value);
-  updateStatusLink();
-});
-el.statusPrev.addEventListener('click', () => { status.date = addDay(status.date, -1); status.variant = 0; renderStatus(); });
-el.statusNext.addEventListener('click', () => { status.date = addDay(status.date, 1); status.variant = 0; renderStatus(); });
-el.statusAnother.addEventListener('click', () => { status.variant += 1; statusEdits.delete(statusKey()); renderStatus(); });
-el.statusCopy.addEventListener('click', () => copyText(el.statusText.value, 'Status copied'));
-el.statusSend.addEventListener('click', async (e) => {
-  const text = el.statusText.value;
-  if (text.length > STATUS_LIMIT) {
-    e.preventDefault();
-    toast(`WhatsApp allows ${STATUS_LIMIT} characters in a status. Shorten it first.`, 'error', 5000);
+function fillHistory(body, rows, withName) {
+  if (!rows.length) {
+    body.replaceChildren(h('p', { class: 'dropdown__empty', text: 'Nothing has been sent yet.' }));
     return;
   }
-  if (el.statusSend.hasAttribute('href')) return; // Android opens the app itself
-  e.preventDefault();
+  body.replaceChildren(...rows.map((row) => h('details', { class: 'log__row', role: 'listitem' },
+    h('summary', {},
+      h('span', { class: 'log__main' },
+        h('strong', { text: withName ? row.name : fullDate(row.ms) }),
+        h('small', { text: withName ? `+${row.phone} · ${fullDate(row.ms)}` : whenText(row.ms) })),
+      h('span', { class: `log__app log__app--${row.app}`, text: APP_LABELS[row.app] || 'WhatsApp' })),
+    h('pre', { class: 'log__text', text: row.message }))));
+}
+
+function toRows(snap) {
+  return snap.docs.map((d) => {
+    const data = d.data();
+    return { ...data, id: d.id, ms: data.at && data.at.toMillis ? data.at.toMillis() : Date.now() };
+  });
+}
+
+async function openHistory(contact) {
+  const body = historyDialog(`History: ${contact.name}`, `+${contact.phone}`);
   try {
-    if (navigator.share) await navigator.share({ text });
-    else await copyText(text, 'Status copied. Open WhatsApp, tap Status and paste it.');
+    const snap = await getDocs(query(LOG, where('phone', '==', contact.phone)));
+    fillHistory(body, toRows(snap).sort((a, b) => b.ms - a.ms), false);
   } catch (err) {
-    if (!err || err.name !== 'AbortError') copyText(text, 'Status copied. Open WhatsApp, tap Status and paste it.');
+    body.replaceChildren(h('p', { class: 'form-error', text: describeError(err) }));
   }
-});
+}
 
+async function openActivity() {
+  const body = historyDialog('Recent activity', 'The latest messages you sent, newest first.');
+  try {
+    const snap = await getDocs(query(LOG, orderBy('at', 'desc'), limit(60)));
+    fillHistory(body, toRows(snap), true);
+  } catch (err) {
+    body.replaceChildren(h('p', { class: 'form-error', text: describeError(err) }));
+  }
+}
+
+// ----------------------------------------------------------------- Cards
 function renderCard(contact, now, index) {
-  const wasSent = sentSet.has(contact.phone);
-  const checked = dirty.has(contact.phone) ? dirty.get(contact.phone) : wasSent;
-  const message = edits.get(contact.phone) ?? greetingFor(contact, now);
+  const phone = contact.phone;
+  const wasSent = sentSet.has(phone);
+  const checked = dirty.has(phone) ? dirty.get(phone) : wasSent;
+  const message = edits.get(phone) ?? greetingFor(contact, now);
 
-  const card = h('article', { class: `card${checked ? ' is-sent' : ''}${firstRender && index < 6 ? ' enter' : ''}` });
+  const card = h('article', {
+    class: `card${checked ? ' is-sent' : ''}${firstRender && index < 6 ? ' enter' : ''}`, 'data-key': phone,
+  });
   if (firstRender && index < 6) card.style.setProperty('--i', String(index + 3));
 
   const toggle = h('input', { type: 'checkbox', class: 'switch__input' });
@@ -542,12 +660,12 @@ function renderCard(contact, now, index) {
 
   // The message is written for every card but stays folded away. You can send
   // without reading it, or open Preview to read and edit it first.
-  const bubbleId = `msg-${contact.phone}`;
+  const bubbleId = `msg-${phone}`;
   const textarea = h('textarea', { class: 'bubble__text', rows: '3', 'aria-label': `Message for ${contact.name}`, spellcheck: 'true' });
   textarea.value = message;
   const bubble = h('div', { class: 'bubble', id: bubbleId, hidden: true }, textarea);
 
-  let app = businessSet.has(contact.phone) ? 'business' : 'regular';
+  let app = appFor(phone);
   // Intent links (Android) open the app directly, so they must not open a new tab.
   const target = canChooseApp() ? undefined : '_blank';
 
@@ -558,7 +676,7 @@ function renderCard(contact, now, index) {
     type: 'button', 'data-app': key, text: label, onclick: () => chooseApp(key),
   }));
   const appToggle = h('div', {
-    class: 'segmented segmented--app', role: 'group', 'aria-label': `Send to ${contact.name} from`,
+    class: 'segmented segmented--app segmented--small', role: 'group', 'aria-label': `Send to ${contact.name} from`,
   }, appButtons);
 
   const preview = h('button', {
@@ -572,20 +690,21 @@ function renderCard(contact, now, index) {
     if (open) { autosize(textarea); textarea.focus({ preventScroll: true }); }
   });
 
+  const history = h('button', {
+    type: 'button', class: 'icon-btn icon-btn--outline', 'aria-label': `Message history for ${contact.name}`, title: 'Message history',
+    onclick: () => openHistory(contact),
+  }, icon('clock'));
+
   const copy = h('button', {
     type: 'button', class: 'icon-btn icon-btn--outline', 'aria-label': `Copy message for ${contact.name}`, title: 'Copy message',
     onclick: () => copyText(textarea.value),
   }, icon('copy'));
 
-  const altNumbers = (contact.phones || []).filter((p) => p !== contact.phone);
-  const altLinks = altNumbers.map((p) => h('a', {
-    target, rel: 'noopener noreferrer', 'data-phone': p, text: `+${p}`,
-  }));
+  const lastLine = h('p', { class: 'card__last' });
+  const syncLast = () => { lastLine.textContent = lastSentText(phone); };
+  syncLast();
 
-  const syncLinks = () => {
-    send.href = waLink(contact.phone, textarea.value, app);
-    altLinks.forEach((a) => { a.href = waLink(a.dataset.phone, textarea.value, app); });
-  };
+  const syncLinks = () => { send.href = waLink(phone, textarea.value, app); };
 
   const syncApp = () => {
     sendLabel.textContent = app === 'business' ? 'Send on WA Business' : 'Send on WhatsApp';
@@ -595,17 +714,19 @@ function renderCard(contact, now, index) {
 
   const setApp = (next) => {
     app = next;
-    if (next === 'business') businessSet.add(contact.phone); else businessSet.delete(contact.phone);
+    businessSet.delete(phone);
+    regularSet.delete(phone);
+    if (next !== defaultApp) (next === 'business' ? businessSet : regularSet).add(phone);
     syncApp();
   };
 
-  // The choice is remembered for this contact straight away.
+  // The choice is remembered for this number straight away.
   async function chooseApp(next) {
     if (next === app) return;
     const previous = app;
     setApp(next);
     try {
-      await writeApp(contact.phone, next);
+      await writeAppFor(phone, next);
     } catch (err) {
       if (app === next) setApp(previous);
       toast('Could not save that choice. Check your connection and try again.', 'error', 5000);
@@ -613,39 +734,59 @@ function renderCard(contact, now, index) {
   }
   syncApp();
   textarea.addEventListener('input', () => {
-    edits.set(contact.phone, textarea.value);
+    edits.set(phone, textarea.value);
     syncLinks();
     autosize(textarea);
   });
 
   toggle.addEventListener('change', () => {
     card.classList.toggle('is-sent', toggle.checked);
-    if (toggle.checked === sentSet.has(contact.phone)) dirty.delete(contact.phone);
-    else dirty.set(contact.phone, toggle.checked);
+    if (toggle.checked === sentSet.has(phone)) dirty.delete(phone);
+    else dirty.set(phone, toggle.checked);
     renderSavebar();
   });
 
-  // Tapping a send link marks the contact as sent straight away. The browser
-  // cannot tell whether the chat opened or the number is on WhatsApp, so it
-  // always marks. Untick Sent and save to undo.
-  const markSent = async () => {
+  // Tapping Send moves the number to Sent straight away and writes it to the history. The
+  // browser cannot tell whether the chat really opened or the number is on WhatsApp, so it always
+  // counts. Undo takes it back.
+  send.addEventListener('click', () => {
+    const text = textarea.value;
+    const sentApp = app;
+    const at = Date.now();
+    const previous = lastSent[phone];
+    const alreadySent = sentSet.has(phone);
+    const logRef = doc(LOG);
+
+    sentSet.add(phone);
+    lastSent[phone] = at;
+    dirty.delete(phone);
     toggle.checked = true;
     card.classList.add('is-sent');
-    if (sentSet.has(contact.phone)) return;
-    dirty.delete(contact.phone);
-    sentSet.add(contact.phone);
+    syncLast();
     renderProgress(); renderTabs(); renderSavebar();
-    try {
-      await writeSent([contact.phone], []);
-    } catch (err) {
-      sentSet.delete(contact.phone);
-      dirty.set(contact.phone, true);
-      renderProgress(); renderTabs(); renderSavebar();
-      toast('Could not save that one. It is still ticked, so tap Save changes to retry.', 'error', 5000);
-    }
-  };
-  send.addEventListener('click', markSent);
-  altLinks.forEach((a) => a.addEventListener('click', markSent));
+    if (viewMode === 'pending') leaveList(card);
+
+    const saved = writeSend(logRef, contact, text, sentApp, at);
+    const undo = async () => {
+      try { await saved; } catch (e) { /* nothing was saved, so there is nothing to undo remotely */ }
+      if (!alreadySent) sentSet.delete(phone);
+      if (previous === undefined) delete lastSent[phone]; else lastSent[phone] = previous;
+      renderAll();
+      try {
+        await writeUndoSend(logRef, phone, alreadySent, previous);
+        toast('Undone. It is back where it was.', 'info', 2800);
+      } catch (err) {
+        toast('Could not undo that on the server. Try again in a moment.', 'error', 5000);
+      }
+    };
+    toast(`Sent to ${contact.name}. Moved to Sent.`, 'success', 7000, { label: 'Undo', run: undo });
+    saved.catch(() => {
+      if (!alreadySent) sentSet.delete(phone);
+      if (previous === undefined) delete lastSent[phone]; else lastSent[phone] = previous;
+      renderAll();
+      toast('Could not save that send. It is back in Pending, so you can try again.', 'error', 6000);
+    });
+  });
 
   const labels = (contact.labels || []).length
     ? h('ul', { class: 'chips', 'aria-label': 'Labels' }, contact.labels.map((l) => h('li', { class: 'chip', text: l })))
@@ -653,19 +794,66 @@ function renderCard(contact, now, index) {
 
   card.append(
     h('div', { class: 'card__head' },
+      h('span', { class: 'avatar', 'aria-hidden': 'true', style: `--h:${hueFor(contact.name)}`, text: initials(contact.name) }),
       h('div', { class: 'card__id' },
         h('h3', { class: 'card__name', text: contact.name }),
-        h('p', { class: 'card__phone', text: `+${contact.phone}` }),
-        labels),
+        h('p', { class: 'card__phone' },
+          h('span', { text: `+${phone}` }),
+          contact.of > 1 ? h('span', { class: 'tag', text: `Number ${contact.slot} of ${contact.of}` }) : null),
+        lastLine),
       h('label', { class: 'switch' }, toggle, h('span', { class: 'switch__track' }), h('span', { class: 'switch__text', text: 'Sent' }))),
+    labels,
+    h('div', { class: 'card__actions' }, send, preview, history, copy),
     appToggle,
-    h('div', { class: 'card__actions' }, send, preview, copy),
     bubble,
-    altNumbers.length
-      ? h('div', { class: 'alt' }, h('span', { text: `Other number${altNumbers.length > 1 ? 's' : ''}:` }), altLinks)
-      : '',
   );
   return card;
+}
+
+// Takes a card out of the list gently once it has been sent, and brings the next one up.
+function leaveList(card) {
+  if (reducedMotion()) { card.remove(); settleList(); return; }
+  card.style.height = `${card.offsetHeight}px`;
+  card.classList.add('is-leaving');
+  requestAnimationFrame(() => requestAnimationFrame(() => { card.style.height = '0px'; }));
+  setTimeout(() => { card.remove(); settleList(); }, 420);
+}
+
+function moreBlock(remaining, total) {
+  const more = h('div', { class: 'more' });
+  LOAD_MORE_OPTIONS.forEach((n) => {
+    if (n > remaining && n !== Math.min(...LOAD_MORE_OPTIONS)) return;
+    more.append(h('button', {
+      type: 'button', class: 'pill', text: `+${Math.min(n, remaining)} more`,
+      onclick: () => { visibleCount += n; renderList(); },
+    }));
+  });
+  more.append(h('button', {
+    type: 'button', class: 'pill', text: `Show all ${total}`,
+    onclick: () => { visibleCount = total; renderList(); },
+  }));
+  return more;
+}
+
+/** After a card leaves: fill the gap with the next person and refresh the counts. */
+function settleList() {
+  const items = viewList();
+  if (!items.length) { renderList(); return; }
+  const shown = new Set([...el.list.querySelectorAll('.card:not(.is-leaving)')].map((c) => c.dataset.key));
+  const now = new Date();
+  let more = el.list.querySelector('.more');
+  items.slice(0, visibleCount).forEach((c) => {
+    if (shown.has(c.phone)) return;
+    const node = renderCard(c, now, 99);
+    if (more) more.before(node); else el.list.append(node);
+    shown.add(c.phone);
+  });
+  const live = el.list.querySelector('.list__live');
+  if (live) live.textContent = `Showing ${shown.size} of ${items.length}`;
+  const remaining = items.length - shown.size;
+  const fresh = remaining > 0 ? moreBlock(remaining, items.length) : null;
+  if (more) more.remove();
+  if (fresh) el.list.append(fresh);
 }
 
 function renderList() {
@@ -686,8 +874,10 @@ function renderList() {
 
   const items = viewList();
   if (!items.length) {
-    const label = viewMode === 'pending' ? 'No one is pending with these filters.' : 'No contacts match these filters.';
-    el.list.replaceChildren(stateBlock('Nothing to show', label));
+    const label = viewMode === 'pending' && !contacts.some(matches)
+      ? 'No contacts match these filters.'
+      : viewMode === 'pending' ? 'Everyone here has been greeted. Well done.' : 'No contacts match these filters.';
+    el.list.replaceChildren(stateBlock(viewMode === 'pending' ? 'All caught up' : 'Nothing to show', label));
     return;
   }
 
@@ -697,21 +887,7 @@ function renderList() {
   visible.forEach((c, i) => nodes.push(renderCard(c, now, i)));
 
   const remaining = items.length - visible.length;
-  if (remaining > 0) {
-    const more = h('div', { class: 'more' });
-    LOAD_MORE_OPTIONS.forEach((n) => {
-      if (n > remaining && n !== Math.min(...LOAD_MORE_OPTIONS)) return;
-      more.append(h('button', {
-        type: 'button', class: 'pill', text: `+${Math.min(n, remaining)} more`,
-        onclick: () => { visibleCount += n; renderList(); },
-      }));
-    });
-    more.append(h('button', {
-      type: 'button', class: 'pill', text: `Show all ${items.length}`,
-      onclick: () => { visibleCount = items.length; renderList(); },
-    }));
-    nodes.push(more);
-  }
+  if (remaining > 0) nodes.push(moreBlock(remaining, items.length));
 
   el.list.replaceChildren(...nodes);
   firstRender = false;
@@ -786,12 +962,12 @@ async function onImportFile() {
   if (!file) return;
   try {
     const incoming = await readContactsFile(file);
-    const diff = diffContacts(contacts, incoming);
+    const diff = diffContacts(rawContacts, incoming);
     el.statAdded.textContent = String(diff.added);
     el.statKept.textContent = String(diff.kept);
     el.statRemoved.textContent = String(diff.removed);
     el.importPreview.hidden = false;
-    if (contacts.length && diff.removed > contacts.length / 2) {
+    if (rawContacts.length && diff.removed > rawContacts.length / 2) {
       el.importError.textContent = 'This would remove more than half of your current contacts. Check you chose the right file.';
     }
     pendingImport = incoming;
@@ -807,12 +983,11 @@ async function confirmImport() {
   el.importConfirm.setAttribute('aria-busy', 'true');
   try {
     await saveContacts(pendingImport);
-    contacts = pendingImport;
+    setContacts(pendingImport);
     loaded = true;
     loadError = null;
-    buildLabelCounts();
     el.importDialog.close();
-    toast(`Imported ${contacts.length} contacts`, 'success');
+    toast(`Imported ${rawContacts.length} contacts`, 'success');
     renderAll();
   } catch (err) {
     el.importError.textContent = describeError(err);
@@ -833,7 +1008,7 @@ function syncThemeUi() {
   const mode = currentMode();
   el.themeBtn.dataset.mode = mode;
   el.themeBtn.setAttribute('aria-label', mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
-  const colour = mode === 'dark' ? '#0c0e22' : '#f4f5fb';
+  const colour = mode === 'dark' ? '#0a0f1c' : '#f5f6f8';
   document.querySelectorAll('meta[name="theme-color"]').forEach((m, i) => {
     if (i === 0) { m.removeAttribute('media'); m.setAttribute('content', colour); } else m.remove();
   });
@@ -899,7 +1074,8 @@ const install = setupInstall({
 
 function showSignedOut() {
   // Drop everything held in memory and in the page so nothing lingers after sign-out.
-  contacts = []; sentSet = new Set(); businessSet = new Set(); labelCounts = []; loaded = false; loadError = null;
+  rawContacts = []; contacts = []; sentSet = new Set(); businessSet = new Set(); regularSet = new Set();
+  defaultApp = 'regular'; lastSent = {}; labelCounts = []; loaded = false; loadError = null;
   dirty.clear(); edits.clear(); selectedLabels.clear(); pendingImport = null;
   el.list.replaceChildren();
   el.labelFilters.replaceChildren();
@@ -937,8 +1113,7 @@ el.resetBtn.addEventListener('click', () => el.confirmDialog.showModal());
 el.confirmCancel.addEventListener('click', () => el.confirmDialog.close());
 el.confirmReset.addEventListener('click', resetSent);
 el.importBtn.addEventListener('click', openImport);
-el.statusBtn.addEventListener('click', openStatus);
-el.statusClose.addEventListener('click', () => el.statusDialog.close());
+el.activityBtn.addEventListener('click', openActivity);
 el.importCancel.addEventListener('click', () => el.importDialog.close());
 el.importFile.addEventListener('change', onImportFile);
 el.importConfirm.addEventListener('click', confirmImport);
@@ -982,9 +1157,8 @@ document.addEventListener('visibilitychange', () => {
   const now = new Date();
   if (renderedDay !== dayKey(now)) { edits.clear(); renderAll(); }
   else if (renderedTime !== timeOfDay(now)) renderAll();
-  else renderSky(now);
+  else renderGreeting(now);
 });
-setInterval(() => { if (!el.app.hidden && document.visibilityState === 'visible') renderSky(new Date()); }, 300000);
 
 $('appNote').hidden = canChooseApp();
 syncThemeUi();
