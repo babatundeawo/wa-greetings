@@ -248,3 +248,6 @@
 /* WhatsApp or WhatsApp Business, chosen per contact */
 .segmented--app { grid-template-columns: repeat(2, 1fr); }
 .app-note { color: var(--text-muted); font-size: var(--step--1); }
+
+/* Numbers the importer could not use. */
+.import-issues { max-height: 12rem; overflow-y: auto; overflow-wrap: anywhere; }
