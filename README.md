@@ -21,7 +21,7 @@ A private WhatsApp greeting assistant. Each day it writes short, respectful gree
 - Moves a contact to Sent the moment you tap Send, with an Undo button, and keeps a history of every message, with the date and the app used. Open the clock button on a card for that number's history, or the list button at the top for recent activity.
 - Sends through WhatsApp click-to-chat in one tap. Each card stays compact: the message is folded away, and the eye button opens it to preview or edit. You can also copy it.
 - Tracks who has been greeted, with Pending, Sent and All views, label filters, search, and one-tap reset.
-- Imports a Google Contacts CSV and shows what will change before saving.
+- Imports a Google Contacts CSV, puts each number into the form WhatsApp needs (country code, no spaces or stray zeros), lists any it cannot use, and shows what will change before saving.
 - Works as an installable app on Android, desktop and iPhone, with a calm update prompt.
 - Light and dark themes, keyboard friendly (press `/` to search), accessible, and fast on a phone.
 

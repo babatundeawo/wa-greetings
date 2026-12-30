@@ -20,6 +20,7 @@ import { auth, db, projectId } from './firebase.js';
 import { greetingFor, themeNameFor, timeOfDay } from './messages.js';
 import { APPS, canChooseApp, waLink } from './whatsapp.js';
 import { diffContacts, readContactsFile } from './importer.js';
+import { normalizePhone } from './phone.js';
 import { registerServiceWorker, setupInstall } from './pwa.js';
 
 // ---------------------------------------------------------------- Config
@@ -82,7 +83,9 @@ const el = {
   toasts: $('toasts'), toTop: $('toTop'),
   themeBtn: $('themeBtn'), signOutBtn: $('signOutBtn'), importBtn: $('importBtn'), resetBtn: $('resetSentBtn'),
   importDialog: $('importDialog'), importFile: $('importFile'), importPreview: $('importPreview'),
-  importError: $('importError'), importConfirm: $('importConfirm'), importCancel: $('importCancel'),
+  importError: $('importError'),
+  importFixed: $('importFixed'), importIssues: $('importIssues'),
+  importIssueCount: $('importIssueCount'), importIssueList: $('importIssueList'), importConfirm: $('importConfirm'), importCancel: $('importCancel'),
   statAdded: $('statAdded'), statKept: $('statKept'), statRemoved: $('statRemoved'),
   confirmDialog: $('confirmDialog'), confirmCancel: $('confirmCancel'), confirmReset: $('confirmReset'),
   updateBar: $('updateBar'), updateBtn: $('updateBtn'),
@@ -161,8 +164,39 @@ function expandContacts(list) {
   return out;
 }
 
+// Numbers saved by an earlier version may not be in WhatsApp's form. A number that cannot
+// be understood is left as it is, so nothing disappears.
+const tidy = (number) => normalizePhone(number) || number;
+
+function tidyContact(c) {
+  return { ...c, phone: tidy(c.phone), phones: (c.phones || []).map(tidy) };
+}
+
+/** Moves Sent status, app choice and last-sent times over to the tidied numbers, once. */
+async function migrateState(data) {
+  const changes = {};
+  for (const key of ['sentPhones', 'ignoredPhones', 'businessPhones', 'regularPhones']) {
+    const list = data[key] || [];
+    if (list.some((p) => tidy(p) !== p)) changes[key] = [...new Set(list.map(tidy))];
+  }
+  const times = {};
+  for (const [number, at] of Object.entries(data.lastSent || {})) {
+    const next = tidy(number);
+    if (next === number) continue;
+    times[number] = deleteField();
+    times[next] = Math.max(at, data.lastSent[next] || 0, times[next] || 0);
+  }
+  if (Object.keys(times).length) changes.lastSent = times;
+  if (!Object.keys(changes).length) return false;
+  // The database rules require sentPhones to be a list on every write.
+  if (!changes.sentPhones) changes.sentPhones = arrayRemove('-');
+  await setDoc(STATE_REF, changes, { merge: true });
+  return true;
+}
+
 async function loadState() {
-  const snap = await getDoc(STATE_REF);
+  let snap = await getDoc(STATE_REF);
+  if (snap.exists() && await migrateState(snap.data())) snap = await getDoc(STATE_REF);
   const data = snap.exists() ? snap.data() : {};
   const sent = new Set(data.sentPhones || []);
   (data.ignoredPhones || []).forEach((p) => sent.add(p)); // older "ignored" status counts as sent
@@ -204,7 +238,7 @@ async function writeAppState(state) {
 
 async function loadContacts() {
   const snap = await getDocs(query(BOOK, orderBy('index')));
-  return snap.docs.flatMap((d) => d.data().list || []);
+  return snap.docs.flatMap((d) => d.data().list || []).map(tidyContact);
 }
 
 async function writeSent(add, remove) {
@@ -967,6 +1001,7 @@ async function onImportFile() {
     el.statKept.textContent = String(diff.kept);
     el.statRemoved.textContent = String(diff.removed);
     el.importPreview.hidden = false;
+    showImportReport(incoming.report);
     if (rawContacts.length && diff.removed > rawContacts.length / 2) {
       el.importError.textContent = 'This would remove more than half of your current contacts. Check you chose the right file.';
     }
@@ -975,6 +1010,16 @@ async function onImportFile() {
   } catch (err) {
     el.importError.textContent = err.message || 'That file could not be read.';
   }
+}
+
+/** Says what the clean-up changed, and lists the numbers to correct in Google Contacts. */
+function showImportReport(report) {
+  const { fixed = 0, issues = [] } = report || {};
+  el.importFixed.textContent = fixed ? `${fixed} numbers rewritten with their country code.` : '';
+  el.importIssues.hidden = !issues.length;
+  el.importIssues.open = false;
+  el.importIssueCount.textContent = `${issues.length} numbers could not be used`;
+  el.importIssueList.replaceChildren(...issues.map((i) => h('li', { text: `${i.name}: ${i.number}` })));
 }
 
 async function confirmImport() {

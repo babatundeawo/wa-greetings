@@ -10,6 +10,8 @@
  * primary number. Sent status is tracked against that primary number.
  */
 
+import { normalizePhone } from './phone.js';
+
 const PHONE_COLUMNS = Array.from({ length: 10 }, (_, i) => `Phone ${i + 1} - Value`);
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 
@@ -53,20 +55,9 @@ export function parseCsv(text) {
   });
 }
 
-function cleanNumber(raw) {
-  if (!raw) return null;
-  const digits = raw.replace(/[^0-9]/g, '');
-  if (!digits || digits.length < 7) return null;
-  if (raw.trim().startsWith('+')) return digits;
-  if (digits.startsWith('0') && digits.length === 11) return `234${digits.slice(1)}`;
-  if (digits.length >= 10 && digits.length <= 15) return digits;
-  return null;
-}
-
 // Google Contacts can put several values in one cell, separated by " ::: ".
-function numbersFromCell(raw) {
-  if (!raw) return [];
-  return raw.split(':::').map(cleanNumber).filter(Boolean);
+function valuesFromCell(raw) {
+  return String(raw || '').split(':::').map((v) => v.trim()).filter(Boolean);
 }
 
 function titleCaseIfAllCaps(name) {
@@ -83,10 +74,15 @@ function labelsFromCell(raw) {
     .filter((s) => s.toLowerCase() !== '* mycontacts');
 }
 
-/** Turns CSV records into contacts. Skips rows without a name or a valid number. */
+/**
+ * Turns CSV records into contacts. Skips rows without a name or a valid number.
+ * The returned list carries a `report`: how many numbers were rewritten, and
+ * which ones could not be used.
+ */
 export function contactsFromRecords(records) {
-  const seenPrimary = new Set();
+  const seenNumbers = new Set();
   const contacts = [];
+  const report = { fixed: 0, issues: [] };
 
   for (const row of records) {
     let name = (row['File As'] || '').trim();
@@ -103,15 +99,18 @@ export function contactsFromRecords(records) {
     const numbers = [];
     const seenHere = new Set();
     for (const col of PHONE_COLUMNS) {
-      for (const n of numbersFromCell(row[col])) {
-        if (!seenHere.has(n)) { seenHere.add(n); numbers.push(n); }
+      for (const value of valuesFromCell(row[col])) {
+        const n = normalizePhone(value);
+        if (!n) { report.issues.push({ name, number: value }); continue; }
+        if (value.replace(/[\s()+.-]/g, '') !== n) report.fixed++;
+        // A number already on an earlier contact is greeted there, not twice.
+        if (!seenHere.has(n) && !seenNumbers.has(n)) { seenHere.add(n); numbers.push(n); }
       }
     }
     if (numbers.length === 0) continue;
 
     const primary = numbers[0];
-    if (seenPrimary.has(primary)) continue;
-    seenPrimary.add(primary);
+    numbers.forEach((n) => seenNumbers.add(n));
 
     contacts.push({
       name: titleCaseIfAllCaps(name),
@@ -120,6 +119,7 @@ export function contactsFromRecords(records) {
       labels: labelsFromCell(row.Labels),
     });
   }
+  contacts.report = report;
   return contacts;
 }
 
